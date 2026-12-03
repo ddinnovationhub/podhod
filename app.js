@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -90,7 +90,7 @@ function fresh() {
     v: 2,
     exercises: LIB.map(([name, group]) => ({ id: uid(), name, group })),
     programs: [], activeProgram: null, workouts: [], recs: {}, active: null, review: null,
-    settings: { rest: 120, apiKey: '', model: '', goal: 'Сила и масса', level: '', bw: '', notes: '', theme: 'auto', lang: '', name: '' },
+    settings: { rest: 120, apiKey: '', model: '', goal: 'Сила и масса', level: '', bw: '', notes: '', theme: 'auto', lang: '', name: '', sound: true },
   };
 }
 function load() {
@@ -503,6 +503,10 @@ function viewSettings() {
     <div class="field" style="margin:0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Таймер отдыха', 'Rest timer')}</span>
       <div class="seg">${[60, 90, 120, 150, 180, 240].map(v => `<button class="${s.rest === v ? 'on' : ''}" data-action="set-rest" data-v="${v}">${fmtClock(v * 1000)}</button>`).join('')}</div>
     </div>
+    <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Звук: отсчёт 5 секунд и сигнал', 'Sound: 5-second countdown and alert')}</span>
+      <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${soundOn() === v ? 'on' : ''}" data-action="set-sound" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
+      <button class="btn block" style="margin-top:10px" data-action="test-sound">🔊 ${tr('Проверить звук', 'Test sound')}</button>
+    </div>
   </div>
 
   <div class="sec">${tr('Установка', 'Install')}</div>
@@ -775,24 +779,30 @@ function finishWorkout() {
 }
 
 /* ---------------- Rest timer ---------------- */
-let actx = null, restAlerted = 0;
-function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} }
+let actx = null, restAlerted = 0, restCount = 0;
+function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }
+// iOS разрешает звук только после касания — «будим» аудио при любом тапе во время тренировки
+document.addEventListener('touchend', () => { if (data.active && soundOn()) unlockAudio(); }, { passive: true });
+// Короткий тон через Web Audio (без файлов)
+function tone(freq, start, dur, vol = 0.35) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine'; o.frequency.value = freq; o.connect(g); g.connect(actx.destination);
+  const st = actx.currentTime + start;
+  g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+  o.start(st); o.stop(st + dur + 0.02);
+}
+const soundOn = () => data.settings.sound !== false;
+// Отсчёт последних 5 секунд: короткий «тик», чуть выше на последней секунде
+function countBeep(sec) { if (!actx || !soundOn()) return; try { if (actx.state === 'suspended') actx.resume(); tone(sec === 1 ? 990 : 740, 0, 0.12, 0.3); } catch {} }
+// Конец отдыха: восходящий тройной сигнал
 function beep() {
-  if (!actx) return;
-  try {
-    [0, 0.22, 0.44].forEach((t, k) => {
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = 'sine'; o.frequency.value = k === 2 ? 1320 : 880; o.connect(g); g.connect(actx.destination);
-      const st = actx.currentTime + t;
-      g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.35, st + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, st + 0.18);
-      o.start(st); o.stop(st + 0.2);
-    });
-  } catch {}
+  if (!actx || !soundOn()) return;
+  try { if (actx.state === 'suspended') actx.resume(); tone(880, 0, 0.18); tone(1100, 0.2, 0.18); tone(1320, 0.4, 0.45, 0.4); } catch {}
 }
 // Отдых: из плана упражнения, иначе общий из настроек
 function startRest(it) {
   const a = data.active; if (!a) return;
-  a.restTotal = (it?.plan?.rest || data.settings.rest) * 1000; a.restEnd = Date.now() + a.restTotal; restAlerted = 0;
+  a.restTotal = (it?.plan?.rest || data.settings.rest) * 1000; a.restEnd = Date.now() + a.restTotal; restAlerted = 0; restCount = 0;
 }
 function tick() {
   const a = data.active;
@@ -805,6 +815,9 @@ function tick() {
       restAlerted = a.restEnd; a.restEnd = 0; save(); bar.hidden = true;
     } else {
       bar.hidden = false;
+      const sec = Math.ceil(left / 1000);
+      if (sec <= 5 && sec !== restCount && left < a.restTotal) { restCount = sec; countBeep(sec); }
+      else if (sec > 5) restCount = 0;
       $('#rest-left').textContent = fmtClock(left);
       $('#rest-fill').style.transform = `scaleX(${Math.min(1, left / (a.restTotal || 1))})`;
     }
@@ -1076,6 +1089,12 @@ document.addEventListener('click', e => {
 
     case 'check-key': checkKey(); break;
     case 'set-rest': data.settings.rest = +el.dataset.v; save(); render(); break;
+    case 'set-sound': data.settings.sound = el.dataset.v === 'true'; save(); render(); break;
+    case 'test-sound': {
+      unlockAudio(); if (!soundOn()) { toast(tr('Звук выключен', 'Sound is off')); break; }
+      [5, 4, 3, 2, 1].forEach((n, k) => setTimeout(() => countBeep(n), k * 1000)); setTimeout(beep, 5000);
+      toast(tr('Если тихо — проверьте переключатель «Без звука» и громкость', 'If silent, check the mute switch and volume')); break;
+    }
     case 'set-theme': data.settings.theme = el.dataset.v; save(); applyTheme(); render(); break;
     case 'set-lang': data.settings.lang = el.dataset.v; save(); applyTheme(); applyStaticText(); render(); break;
     case 'install': if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(); }); } break;
