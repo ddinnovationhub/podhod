@@ -91,6 +91,7 @@ svg { display: block; }
 
 /* ---------- Headings ---------- */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 20px; }
+.hello-name { color: var(--accent-text); }
 .page-head h1 { margin: 0; font-size: 34px; line-height: 1.05; letter-spacing: -0.03em; font-weight: 800; }
 .eyebrow { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
 .sec { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin: 28px 4px 10px; display: flex; justify-content: space-between; align-items: center; }
@@ -325,6 +326,7 @@ svg { display: block; }
 .rest-btns { display: flex; gap: 6px; }
 .pill { height: 38px; padding: 0 12px; border-radius: 999px; background: rgba(0,0,0,.12); font-weight: 700; font-size: 14px; color: var(--accent-ink); }
 .pill.strong { background: var(--accent-ink); color: var(--accent); }
+.rest { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 @keyframes up { from { transform: translate(-50%, 20px); opacity: 0; } }
 
 /* ---------- Tab bar ---------- */

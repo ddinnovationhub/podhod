@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -90,7 +90,7 @@ function fresh() {
     v: 2,
     exercises: LIB.map(([name, group]) => ({ id: uid(), name, group })),
     programs: [], activeProgram: null, workouts: [], recs: {}, active: null, review: null,
-    settings: { rest: 120, apiKey: '', model: '', goal: 'Сила и масса', level: '', bw: '', notes: '', theme: 'auto', lang: '' },
+    settings: { rest: 120, apiKey: '', model: '', goal: 'Сила и масса', level: '', bw: '', notes: '', theme: 'auto', lang: '', name: '' },
   };
 }
 function load() {
@@ -280,7 +280,7 @@ function viewToday() {
     </section>`;
   }
 
-  return `<header class="page-head"><div><div class="eyebrow">${cap(fmtDate(Date.now()))}</div><h1>${hello}</h1></div></header>
+  return `<header class="page-head"><div><div class="eyebrow">${cap(fmtDate(Date.now()))}</div><h1>${hello}${data.settings.name?.trim() ? `,<br><span class="hello-name">${esc(data.settings.name.trim())}</span>` : ''}</h1></div></header>
     ${hero}
     <div class="sec">${tr('Неделя', 'Week')}</div>
     <div class="week">${week.map(t => `<div class="${trained.has(t) ? 'on' : ''} ${t === t0 ? 'today' : ''}"><i></i><b>${fmtDate(t, { weekday: 'short' })}</b></div>`).join('')}</div>
@@ -489,8 +489,9 @@ function viewSettings() {
     <p class="muted small" style="margin:12px 4px 0">${tr('Ключ хранится только на этом устройстве и отправляется напрямую в OpenAI.', 'The key is stored only on this device and sent directly to OpenAI.')} ${s.apiKey ? `${tr('Сейчас:', 'Current:')} <b style="color:var(--text)">${esc(s.model || DEFAULT_MODEL)}</b>` : ''}</p>
   </div>
 
-  <div class="sec">${tr('Профиль для ИИ', 'AI profile')}</div>
+  <div class="sec">${tr('Профиль', 'Profile')}</div>
   <div class="card">
+    <label class="field"><span>${tr('Имя', 'Name')}</span><input class="input" data-set="name" value="${esc(s.name || '')}" placeholder="${tr('Как к вам обращаться', 'What should we call you')}" autocomplete="given-name" maxlength="40"></label>
     <label class="field"><span>${tr('Цель', 'Goal')}</span><select class="select" data-set="goal">${[['Сила', 'Strength'], ['Масса', 'Muscle size'], ['Сила и масса', 'Strength & size'], ['Рельеф / сушка', 'Cutting / definition'], ['Общая форма', 'General fitness']].map(([g, en]) => `<option ${g === s.goal ? 'selected' : ''} value="${g}">${tr(g, en)}</option>`).join('')}</select></label>
     <label class="field"><span>${tr('Стаж тренировок', 'Training experience')}</span><select class="select" data-set="level">${[['', 'Не указан', 'Not set'], ['До 1 года', 'До 1 года', 'Under 1 year'], ['1–3 года', '1–3 года', '1–3 years'], ['3–5 лет', '3–5 лет', '3–5 years'], ['Больше 5 лет', 'Больше 5 лет', 'Over 5 years']].map(([g, ru, en]) => `<option ${g === s.level ? 'selected' : ''} value="${g}">${tr(ru, en)}</option>`).join('')}</select></label>
     <label class="field"><span>${tr('Вес тела, кг', 'Body weight, kg')}</span><input class="input" data-set="bw" inputmode="decimal" value="${esc(s.bw)}" placeholder="${tr('например, 82', 'e.g. 82')}"></label>
@@ -1128,6 +1129,30 @@ document.addEventListener('scroll', e => {
   ui.heroIdx = idx;
   document.querySelectorAll('#dots i').forEach((d, k) => d.classList.toggle('on', k === idx));
 }, true);
+
+// Плашка отдыха: смахнуть влево/вправо — отменить отдых
+(() => {
+  const bar = document.getElementById('rest');
+  let x0 = null, y0 = 0, dx = 0, horiz = null;
+  const setX = (x, anim) => { bar.style.transition = anim ? 'transform .2s ease, opacity .2s ease' : 'none'; bar.style.transform = `translateX(calc(-50% + ${x}px))`; bar.style.opacity = String(Math.max(0.2, 1 - Math.abs(x) / 300)); };
+  const reset = () => { bar.style.transition = ''; bar.style.transform = ''; bar.style.opacity = ''; };
+  bar.addEventListener('touchstart', e => { if (e.target.closest('button')) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; horiz = null; }, { passive: true });
+  bar.addEventListener('touchmove', e => {
+    if (x0 == null) return;
+    const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (horiz == null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horiz = Math.abs(mx) > Math.abs(my);
+    if (!horiz) return;
+    e.preventDefault(); dx = mx; setX(dx, false);
+  }, { passive: false });
+  bar.addEventListener('touchend', () => {
+    if (x0 == null) return; x0 = null;
+    if (horiz && Math.abs(dx) > 90) {
+      setX(dx > 0 ? 500 : -500, true);
+      setTimeout(() => { const a = data.active; if (a) { a.restEnd = 0; restAlerted = 0; save(); } tick(); reset(); }, 200);
+      vibrate(10);
+    } else setX(0, true), setTimeout(reset, 220);
+  });
+})();
 
 /* ---------------- Template / Export / Import ---------------- */
 function applyTemplate() {
