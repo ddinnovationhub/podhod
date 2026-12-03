@@ -173,8 +173,15 @@ function nextDay() {
 /* ---------------- Rendering ---------------- */
 const views = { today: viewToday, program: viewProgram, history: viewHistory, progress: viewProgress, settings: viewSettings };
 
+let lastTab = null;
 function render() {
+  // Не терять то, что пользователь печатает, при фоновой перерисовке
+  const keep = {}, focusId = document.activeElement?.closest?.('#main') ? document.activeElement.id : null;
+  if (lastTab === ui.tab) document.querySelectorAll('#main input[id], #main textarea[id]').forEach(i => { if (i.type !== 'file' && i.value) keep[i.id] = i.value; });
   $('#main').innerHTML = views[ui.tab]();
+  Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && !el.value) el.value = v; });
+  if (focusId && lastTab === ui.tab) document.getElementById(focusId)?.focus({ preventScroll: true });
+  lastTab = ui.tab;
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === ui.tab);
     t.classList.toggle('live', t.dataset.tab === 'today' && !!data.active);

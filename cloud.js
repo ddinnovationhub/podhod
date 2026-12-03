@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
    Облачная синхронизация через Supabase (без сторонних библиотек).
-   - Вход по одноразовому коду из письма (OTP).
+   - Вход по email и паролю (без писем — подтверждение email отключено в Supabase).
    - Все данные пользователя — один JSON-документ в таблице user_data.
    - Ключ OpenAI в облако не отправляется.
    - Без сети изменения копятся локально и отправляются позже.
@@ -17,7 +17,7 @@ const cloud = {
   meta: readJSON(SYNC_KEY) || { syncedAt: null, dirty: false, lastOk: 0 },
   status: 'idle',                         // idle | syncing | ok | offline | error
   error: '',
-  pendingEmail: '',
+  mode: 'signup',                         // signup | login
   busy: false,
   timer: null,
   applying: false,
@@ -64,17 +64,18 @@ async function accessToken() {
   }
 }
 
-/* ---------- Auth ---------- */
-async function sendCode(email) {
-  await sb('/auth/v1/otp', { method: 'POST', auth: false, body: { email, create_user: true } });
-  cloud.pendingEmail = email;
-}
-async function verifyCode(code) {
-  const r = await sb('/auth/v1/verify', { method: 'POST', auth: false, body: { type: 'email', email: cloud.pendingEmail, token: code } });
+/* ---------- Auth (email + пароль) ---------- */
+async function afterLogin(r) {
+  if (!r?.access_token) throw new Error('Аккаунт создан, но требуется подтверждение email. Отключите «Confirm email» в Supabase и войдите снова.');
   setSession(r);
-  cloud.pendingEmail = '';
   cloud.meta = { syncedAt: null, dirty: true, lastOk: 0 }; saveMeta();
   await syncNow(true);
+}
+async function signIn(email, password) {
+  await afterLogin(await sb('/auth/v1/token?grant_type=password', { method: 'POST', auth: false, body: { email, password } }));
+}
+async function signUp(email, password) {
+  await afterLogin(await sb('/auth/v1/signup', { method: 'POST', auth: false, body: { email, password } }));
 }
 async function logout() {
   try { await sb('/auth/v1/logout', { method: 'POST' }); } catch {}
@@ -207,16 +208,14 @@ function cloudSection() {
         <span class="muted small" id="cloud-status" data-state="${cloud.status}">${esc(cloudStatusText())}</span></div>
       </div>
       <div class="btn-row"><button class="btn sm" data-action="cloud-sync">Синхронизировать</button><button class="btn sm ghost" data-action="cloud-logout">Выйти</button></div>`;
-  } else if (cloud.pendingEmail) {
-    body = `<p class="muted small" style="margin:0 0 12px">Код отправлен на <b style="color:var(--text)">${esc(cloud.pendingEmail)}</b>. Проверьте почту (и папку «Спам»).</p>
-      <label class="field"><span>Код из письма</span><input class="input" id="cloud-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" style="font-size:22px;letter-spacing:.2em;text-align:center"></label>
-      <button class="btn primary block" data-action="cloud-verify">Войти</button>
-      <div class="btn-row"><button class="btn sm ghost" data-action="cloud-cancel">Другой email</button><button class="btn sm ghost" data-action="cloud-resend">Отправить ещё раз</button></div>`;
   } else {
-    body = `<p class="muted small" style="margin:0 0 12px">Войдите, и все тренировки будут автоматически сохраняться в облако. Данные не пропадут при смене телефона и будут доступны на нескольких устройствах.</p>
+    const signup = cloud.mode === 'signup';
+    body = `<p class="muted small" style="margin:0 0 12px">${signup ? 'Создайте аккаунт — тренировки будут автоматически сохраняться в облако и не пропадут при смене телефона.' : 'Войдите, и все тренировки будут автоматически сохраняться в облако.'}</p>
       ${cloud.error ? `<div class="note" style="margin-bottom:12px">${esc(cloud.error)}</div>` : ''}
-      <label class="field"><span>Email</span><input class="input" id="cloud-email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></label>
-      <button class="btn primary block" data-action="cloud-send">Получить код для входа</button>`;
+      <label class="field"><span>Email</span><input class="input" id="cloud-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" placeholder="you@example.com" value="${esc(cloud.lastEmail || '')}"></label>
+      <label class="field"><span>Пароль${signup ? ' (минимум 6 символов)' : ''}</span><input class="input" id="cloud-pass" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
+      <button class="btn primary block" data-action="cloud-${signup ? 'signup' : 'login'}">${signup ? 'Создать аккаунт' : 'Войти'}</button>
+      <div class="btn-row"><button class="btn sm ghost" data-action="cloud-mode">${signup ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Создать'}</button></div>`;
   }
   return `<div class="sec">Облако</div><div class="card">${body}</div>`;
 }
@@ -226,28 +225,31 @@ document.addEventListener('click', async e => {
   if (!el || cloud.busy) return;
   const a = el.dataset.action;
   try {
-    if (a === 'cloud-send' || a === 'cloud-resend') {
-      const email = a === 'cloud-resend' ? cloud.pendingEmail : document.getElementById('cloud-email').value.trim();
+    if (a === 'cloud-login' || a === 'cloud-signup') {
+      const email = document.getElementById('cloud-email').value.trim(), pass = document.getElementById('cloud-pass').value;
+      cloud.lastEmail = email;
       if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Введите корректный email'); return; }
-      el.disabled = true; await sendCode(email); cloud.error = ''; render(); toast('Код отправлен');
-      setTimeout(() => document.getElementById('cloud-code')?.focus(), 100);
-    } else if (a === 'cloud-verify') {
-      const code = document.getElementById('cloud-code').value.replace(/\s/g, '');
-      if (!/^\d{6,10}$/.test(code)) { toast('Введите код из письма'); return; }
-      el.disabled = true; await verifyCode(code); render();
-    } else if (a === 'cloud-cancel') { cloud.pendingEmail = ''; render(); }
+      if (pass.length < 6) { toast('Пароль — минимум 6 символов'); return; }
+      el.disabled = true; cloud.error = '';
+      await (a === 'cloud-login' ? signIn(email, pass) : signUp(email, pass));
+      render();
+    } else if (a === 'cloud-mode') { cloud.mode = cloud.mode === 'signup' ? 'login' : 'signup'; cloud.error = ''; render(); }
     else if (a === 'cloud-sync') { await syncNow(); render(); }
     else if (a === 'cloud-logout') { if (confirm('Выйти из облака? Данные на этом телефоне останутся.')) await logout(); }
   } catch (err) {
     el.disabled = false;
     const m = err.message || String(err);
-    toast(/expired|invalid/i.test(m) ? 'Неверный или устаревший код' : /rate limit|seconds/i.test(m) ? 'Слишком часто — подождите минуту' : m);
+    const msg = /invalid login|invalid_credentials|invalid grant/i.test(m) ? 'Неверный email или пароль'
+      : /already registered|already exists/i.test(m) ? 'Такой аккаунт уже есть — нажмите «Войти»'
+      : /not confirmed/i.test(m) ? 'Email не подтверждён — отключите «Confirm email» в Supabase'
+      : /rate limit|seconds/i.test(m) ? 'Слишком часто — подождите минуту' : m;
+    cloud.error = msg; toast(msg); render();
   }
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
-  if (e.target.id === 'cloud-email') document.querySelector('[data-action=cloud-send]')?.click();
-  if (e.target.id === 'cloud-code') document.querySelector('[data-action=cloud-verify]')?.click();
+  if (e.target.id === 'cloud-email') document.getElementById('cloud-pass')?.focus();
+  if (e.target.id === 'cloud-pass') document.querySelector('[data-action=cloud-login],[data-action=cloud-signup]')?.click();
 });
 
 window.addEventListener('online', () => syncNow());
