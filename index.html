@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Подход</title>
+  <meta name="description" content="Дневник силовых тренировок с ИИ-анализом. Работает офлайн.">
+  <meta name="theme-color" content="#0B0B0D">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Подход">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="main" class="main"></main>
+
+  <div id="rest" class="rest" hidden>
+    <div class="rest-fill" id="rest-fill"></div>
+    <div class="rest-inner">
+      <div class="rest-label"><span>Отдых</span><strong id="rest-left">0:00</strong></div>
+      <div class="rest-btns">
+        <button class="pill" data-action="rest-add" data-s="-15">−15</button>
+        <button class="pill" data-action="rest-add" data-s="15">+15</button>
+        <button class="pill strong" data-action="rest-skip">Дальше</button>
+      </div>
+    </div>
+  </div>
+
+  <nav class="tabbar" aria-label="Разделы">
+    <button class="tab" data-action="tab" data-tab="today">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M6.5 7v10M17.5 7v10M21 10v4M6.5 12h11"/></svg>
+      <span>Сегодня</span>
+    </button>
+    <button class="tab" data-action="tab" data-tab="program">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 9.5h7M8.5 14.5h4"/></svg>
+      <span>Программа</span>
+    </button>
+    <button class="tab" data-action="tab" data-tab="history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      <span>История</span>
+    </button>
+    <button class="tab" data-action="tab" data-tab="progress">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg>
+      <span>Прогресс</span>
+    </button>
+    <button class="tab" data-action="tab" data-tab="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+      <span>Настройки</span>
+    </button>
+  </nav>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
