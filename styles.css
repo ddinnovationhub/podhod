@@ -47,6 +47,25 @@
   }
 }
 
+/* Принудительно светлая тема (Настройки → Оформление) */
+:root[data-theme="light"] {
+    --bg: #F2F2EF;
+    --surface: #FFFFFF;
+    --surface-2: #F0F0EC;
+    --surface-3: #E4E4DF;
+    --line: rgba(0, 0, 0, 0.08);
+    --text: #0B0B0D;
+    --muted: #6B6B74;
+    --faint: #A0A0A8;
+    --accent-text: #4F6E00;
+    --accent-soft: rgba(140, 190, 0, 0.16);
+    --ok: #12A06A;
+    --warn: #C77800;
+    --danger: #E5383F;
+    --shadow: 0 10px 40px rgba(0, 0, 0, 0.12);
+    color-scheme: light;
+}
+
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { -webkit-text-size-adjust: 100%; }
 body {

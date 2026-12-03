@@ -35,7 +35,7 @@ async function sb(path, { method = 'GET', body, auth = true, headers = {} } = {}
   const txt = await res.text();
   let j = null; try { j = txt ? JSON.parse(txt) : null; } catch {}
   if (!res.ok) {
-    const msg = j?.msg || j?.message || j?.error_description || j?.error || ('Ошибка ' + res.status);
+    const msg = j?.msg || j?.message || j?.error_description || j?.error || (tr('Ошибка ', 'Error ') + res.status);
     const err = new Error(msg); err.status = res.status; throw err;
   }
   return j;
@@ -52,21 +52,21 @@ function setSession(s) {
 
 async function accessToken() {
   const s = cloud.session;
-  if (!s) throw new Error('Не выполнен вход');
+  if (!s) throw new Error(tr('Не выполнен вход', 'Not signed in'));
   if (Date.now() < s.expires_at - 60000) return s.access_token;
   try {
     const r = await sb('/auth/v1/token?grant_type=refresh_token', { method: 'POST', auth: false, body: { refresh_token: s.refresh_token } });
     setSession(r);
     return cloud.session.access_token;
   } catch (e) {
-    if (e.status && e.status < 500) { setSession(null); cloud.status = 'idle'; cloud.error = 'Сессия истекла — войдите снова'; render(); }
+    if (e.status && e.status < 500) { setSession(null); cloud.status = 'idle'; cloud.error = tr('Сессия истекла — войдите снова', 'Session expired — please sign in again'); render(); }
     throw e;
   }
 }
 
 /* ---------- Auth (email + пароль) ---------- */
 async function afterLogin(r) {
-  if (!r?.access_token) throw new Error('Аккаунт создан, но требуется подтверждение email. Отключите «Confirm email» в Supabase и войдите снова.');
+  if (!r?.access_token) throw new Error(tr('Аккаунт создан, но требуется подтверждение email. Отключите «Confirm email» в Supabase и войдите снова.', 'Account created, but email confirmation is required. Disable “Confirm email” in Supabase and sign in again.'));
   setSession(r);
   cloud.meta = { syncedAt: null, dirty: true, lastOk: 0 }; saveMeta();
   await syncNow(true);
@@ -161,8 +161,8 @@ async function syncNow(firstLogin = false) {
     }
     cloud.meta.lastOk = Date.now(); saveMeta();
     cloud.status = 'ok'; cloud.error = '';
-    if (changedLocal) { render(); if (firstLogin) toast('Данные из облака загружены'); }
-    else if (firstLogin) toast('Данные сохранены в облако ☁️');
+    if (changedLocal) { render(); if (firstLogin) toast(tr('Данные из облака загружены', 'Cloud data loaded')); }
+    else if (firstLogin) toast(tr('Данные сохранены в облако ☁️', 'Data saved to the cloud ☁️'));
   } catch (e) {
     cloud.status = navigator.onLine ? 'error' : 'offline';
     cloud.error = e.message || String(e);
@@ -186,12 +186,12 @@ function cloudChanged() {
 
 /* ---------- UI ---------- */
 function cloudStatusText() {
-  if (cloud.status === 'syncing') return 'Синхронизация…';
-  if (cloud.status === 'offline') return cloud.meta.dirty ? 'Нет сети — изменения отправятся позже' : 'Нет сети';
-  if (cloud.status === 'error') return 'Ошибка: ' + cloud.error;
-  if (cloud.meta.dirty) return 'Есть несохранённые изменения';
-  if (cloud.meta.lastOk) return 'Сохранено в облаке · ' + new Date(cloud.meta.lastOk).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  return 'Подключено';
+  if (cloud.status === 'syncing') return tr('Синхронизация…', 'Syncing…');
+  if (cloud.status === 'offline') return cloud.meta.dirty ? tr('Нет сети — изменения отправятся позже', 'Offline — changes will be sent later') : tr('Нет сети', 'Offline');
+  if (cloud.status === 'error') return tr('Ошибка: ', 'Error: ') + cloud.error;
+  if (cloud.meta.dirty) return tr('Есть несохранённые изменения', 'Unsaved changes');
+  if (cloud.meta.lastOk) return tr('Сохранено в облаке · ', 'Saved to cloud · ') + new Date(cloud.meta.lastOk).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' });
+  return tr('Подключено', 'Connected');
 }
 function renderCloudBadge() {
   const el = document.getElementById('cloud-status');
@@ -207,17 +207,17 @@ function cloudSection() {
         <div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis">${esc(cloud.session.email || '')}</b>
         <span class="muted small" id="cloud-status" data-state="${cloud.status}">${esc(cloudStatusText())}</span></div>
       </div>
-      <div class="btn-row"><button class="btn sm" data-action="cloud-sync">Синхронизировать</button><button class="btn sm ghost" data-action="cloud-logout">Выйти</button></div>`;
+      <div class="btn-row"><button class="btn sm" data-action="cloud-sync">${tr('Синхронизировать', 'Sync now')}</button><button class="btn sm ghost" data-action="cloud-logout">${tr('Выйти', 'Sign out')}</button></div>`;
   } else {
     const signup = cloud.mode === 'signup';
-    body = `<p class="muted small" style="margin:0 0 12px">${signup ? 'Создайте аккаунт — тренировки будут автоматически сохраняться в облако и не пропадут при смене телефона.' : 'Войдите, и все тренировки будут автоматически сохраняться в облако.'}</p>
+    body = `<p class="muted small" style="margin:0 0 12px">${signup ? tr('Создайте аккаунт — тренировки будут автоматически сохраняться в облако и не пропадут при смене телефона.', 'Create an account — your workouts will be saved to the cloud automatically and will not be lost if you change phones.') : tr('Войдите, и все тренировки будут автоматически сохраняться в облако.', 'Sign in and all your workouts will be saved to the cloud automatically.')}</p>
       ${cloud.error ? `<div class="note" style="margin-bottom:12px">${esc(cloud.error)}</div>` : ''}
       <label class="field"><span>Email</span><input class="input" id="cloud-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" placeholder="you@example.com" value="${esc(cloud.lastEmail || '')}"></label>
-      <label class="field"><span>Пароль${signup ? ' (минимум 6 символов)' : ''}</span><input class="input" id="cloud-pass" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
-      <button class="btn primary block" data-action="cloud-${signup ? 'signup' : 'login'}">${signup ? 'Создать аккаунт' : 'Войти'}</button>
-      <div class="btn-row"><button class="btn sm ghost" data-action="cloud-mode">${signup ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Создать'}</button></div>`;
+      <label class="field"><span>${tr('Пароль', 'Password')}${signup ? tr(' (минимум 6 символов)', ' (at least 6 characters)') : ''}</span><input class="input" id="cloud-pass" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
+      <button class="btn primary block" data-action="cloud-${signup ? 'signup' : 'login'}">${signup ? tr('Создать аккаунт', 'Create account') : tr('Войти', 'Sign in')}</button>
+      <div class="btn-row"><button class="btn sm ghost" data-action="cloud-mode">${signup ? tr('Уже есть аккаунт? Войти', 'Already have an account? Sign in') : tr('Нет аккаунта? Создать', 'No account? Create one')}</button></div>`;
   }
-  return `<div class="sec">Облако</div><div class="card">${body}</div>`;
+  return `<div class="sec">${tr('Облако', 'Cloud')}</div><div class="card">${body}</div>`;
 }
 
 document.addEventListener('click', async e => {
@@ -228,21 +228,21 @@ document.addEventListener('click', async e => {
     if (a === 'cloud-login' || a === 'cloud-signup') {
       const email = document.getElementById('cloud-email').value.trim(), pass = document.getElementById('cloud-pass').value;
       cloud.lastEmail = email;
-      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Введите корректный email'); return; }
-      if (pass.length < 6) { toast('Пароль — минимум 6 символов'); return; }
+      if (!/^\S+@\S+\.\S+$/.test(email)) { toast(tr('Введите корректный email', 'Enter a valid email')); return; }
+      if (pass.length < 6) { toast(tr('Пароль — минимум 6 символов', 'Password must be at least 6 characters')); return; }
       el.disabled = true; cloud.error = '';
       await (a === 'cloud-login' ? signIn(email, pass) : signUp(email, pass));
       render();
     } else if (a === 'cloud-mode') { cloud.mode = cloud.mode === 'signup' ? 'login' : 'signup'; cloud.error = ''; render(); }
     else if (a === 'cloud-sync') { await syncNow(); render(); }
-    else if (a === 'cloud-logout') { if (confirm('Выйти из облака? Данные на этом телефоне останутся.')) await logout(); }
+    else if (a === 'cloud-logout') { if (confirm(tr('Выйти из облака? Данные на этом телефоне останутся.', 'Sign out of the cloud? Data on this phone will stay.'))) await logout(); }
   } catch (err) {
     el.disabled = false;
     const m = err.message || String(err);
-    const msg = /invalid login|invalid_credentials|invalid grant/i.test(m) ? 'Неверный email или пароль'
-      : /already registered|already exists/i.test(m) ? 'Такой аккаунт уже есть — нажмите «Войти»'
-      : /not confirmed/i.test(m) ? 'Email не подтверждён — отключите «Confirm email» в Supabase'
-      : /rate limit|seconds/i.test(m) ? 'Слишком часто — подождите минуту' : m;
+    const msg = /invalid login|invalid_credentials|invalid grant/i.test(m) ? tr('Неверный email или пароль', 'Invalid email or password')
+      : /already registered|already exists/i.test(m) ? tr('Такой аккаунт уже есть — нажмите «Войти»', 'This account already exists — tap “Sign in”')
+      : /not confirmed/i.test(m) ? tr('Email не подтверждён — отключите «Confirm email» в Supabase', 'Email not confirmed — disable “Confirm email” in Supabase')
+      : /rate limit|seconds/i.test(m) ? tr('Слишком часто — подождите минуту', 'Too many attempts — wait a minute') : m;
     cloud.error = msg; toast(msg); render();
   }
 });
