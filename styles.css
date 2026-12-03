@@ -183,8 +183,20 @@ svg { display: block; }
   padding: calc(var(--safe-t) + 12px) var(--gutter) 12px;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
+.w-head-row { display: flex; align-items: center; gap: 12px; }
+/* Тонкая полоса прогресса по нижнему краю шапки — только когда карточка прогресса уехала вверх */
+.head-bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: transparent; opacity: 0; transition: opacity .2s ease; }
+.head-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s ease; }
+.w-head.compact .head-bar { opacity: 1; }
+.wprog { margin: 0 0 16px; padding: 14px 16px 14px; background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line); }
+.wprog-top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.wprog-top b { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--text); min-width: 2.6em; }
+.wprog-meta { display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.wprog-meta span:first-child { font-weight: 650; }
+.wprog-meta span:last-child { color: var(--muted); }
+.wprog .progress-bar { height: 6px; margin: 0; }
 .w-head .grow { flex: 1; min-width: 0; }
 .title-input { width: 100%; background: none; border: 0; font-size: 20px; font-weight: 750; letter-spacing: -0.01em; padding: 0; outline: none; text-overflow: ellipsis; }
 .clock { font-size: 14px; color: var(--accent-text); font-weight: 700; }

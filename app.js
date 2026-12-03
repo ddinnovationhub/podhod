@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -227,6 +227,7 @@ function render() {
   if (focusId && lastTab === ui.tab) document.getElementById(focusId)?.focus({ preventScroll: true });
   lastTab = ui.tab;
   const car = document.getElementById('carousel');
+  updateProgress(); syncHeadCompact();
   if (car && ui.heroIdx) { const c = car.children[ui.heroIdx]; if (c) car.scrollLeft = c.offsetLeft - car.firstElementChild.offsetLeft; else ui.heroIdx = 0; }
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === ui.tab);
@@ -313,15 +314,49 @@ function suggest(i, j) {
   return { w, r };
 }
 
+// Прогресс тренировки и ориентировочное время до конца:
+// каждый оставшийся подход ≈ 1,5 мин работы + отдых после него (кроме последнего) + остаток текущего отдыха
+const SET_WORK_MS = 90 * 1000;
+function workoutProgress(a = data.active) {
+  let total = 0, done = 0, left = [];
+  a.items.forEach(it => it.sets.forEach(st => { total++; if (st.done) done++; else left.push((it.plan?.rest || data.settings.rest) * 1000); }));
+  let ms = left.reduce((x, r) => x + SET_WORK_MS + r, 0) - (left.length ? left[left.length - 1] : 0);
+  if (a.restEnd && left.length) ms += Math.max(0, a.restEnd - Date.now());
+  return { total, done, pct: total ? Math.round(done / total * 100) : 0, ms };
+}
+function etaText(ms) {
+  const min = Math.max(1, Math.round(ms / 60000));
+  const fin = new Date(Date.now() + ms).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' });
+  return tr(`≈ ${min} мин · финиш ~${fin}`, `≈ ${min} min · done ~${fin}`);
+}
+function updateProgress() {
+  const a = data.active; if (!a || !$('#wprog')) return;
+  const g = workoutProgress(a);
+  $('#wprog-pct').textContent = g.pct + '%';
+  $('#wprog-sets').textContent = tr(`${g.done} из ${g.total} подходов`, `${g.done} of ${g.total} sets`);
+  $('#wprog-eta').textContent = g.done >= g.total && g.total ? tr('Все подходы выполнены 💪', 'All sets done 💪') : g.total ? etaText(g.ms) : '';
+  document.querySelectorAll('.wprog-fill').forEach(i => { i.style.width = g.pct + '%'; });
+}
+// Вверху — карточка с % и временем; при прокрутке вниз — тонкая полоса в закреплённой шапке
+function syncHeadCompact() {
+  const head = document.querySelector('.w-head'), card = $('#wprog'); if (!head || !card) return;
+  head.classList.toggle('compact', card.getBoundingClientRect().bottom < head.getBoundingClientRect().bottom + 4);
+}
+
 function viewActive() {
   const a = data.active;
-  const total = a.items.reduce((x, it) => x + it.sets.length, 0);
-  const done = a.items.reduce((x, it) => x + it.sets.filter(s => s.done).length, 0);
+  const g = workoutProgress(a);
   return `<header class="w-head">
-      <div class="grow"><input class="title-input" id="wname" value="${esc(a.name)}" aria-label="${tr('Название тренировки', 'Workout name')}" autocomplete="off"><div class="clock" id="clock">0:00</div></div>
-      <button class="btn primary sm" data-action="finish">${tr('Завершить', 'Finish')}</button>
+      <div class="w-head-row">
+        <div class="grow"><input class="title-input" id="wname" value="${esc(a.name)}" aria-label="${tr('Название тренировки', 'Workout name')}" autocomplete="off"><div class="clock" id="clock">0:00</div></div>
+        <button class="btn primary sm" data-action="finish">${tr('Завершить', 'Finish')}</button>
+      </div>
+      <div class="head-bar"><i class="wprog-fill" style="width:${g.pct}%"></i></div>
     </header>
-    <div class="progress-bar"><i style="width:${total ? done / total * 100 : 0}%"></i></div>
+    <section class="wprog" id="wprog">
+      <div class="wprog-top"><b id="wprog-pct">${g.pct}%</b><div class="wprog-meta"><span id="wprog-sets"></span><span id="wprog-eta"></span></div></div>
+      <div class="progress-bar"><i class="wprog-fill" style="width:${g.pct}%"></i></div>
+    </section>
     ${a.items.length ? a.items.map(exCard).join('') : `<div class="empty"><div class="big">🏋️</div><h3>${tr('Пустая тренировка', 'Empty workout')}</h3>${tr('Добавьте первое упражнение', 'Add your first exercise')}</div>`}
     <div class="spacer"></div>
     <button class="btn block ghost" data-action="pick" data-ctx="active">${ICON.plus} ${tr('Добавить упражнение', 'Add exercise')}</button>
@@ -779,7 +814,7 @@ function finishWorkout() {
 }
 
 /* ---------------- Rest timer ---------------- */
-let actx = null, restAlerted = 0, restCount = 0;
+let actx = null, restAlerted = 0, restCount = 0, lastEta = 0;
 function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }
 // iOS разрешает звук только после касания — «будим» аудио при любом тапе во время тренировки
 document.addEventListener('touchend', () => { if (data.active && soundOn()) unlockAudio(); }, { passive: true });
@@ -807,6 +842,7 @@ function startRest(it) {
 function tick() {
   const a = data.active;
   const c = $('#clock'); if (c && a) c.textContent = fmtClock(Date.now() - a.start);
+  if (a && Date.now() - lastEta > 5000) { lastEta = Date.now(); updateProgress(); }
   const bar = $('#rest');
   if (a && a.restEnd) {
     const left = a.restEnd - Date.now();
@@ -1144,6 +1180,7 @@ document.addEventListener('focusin', e => { if (e.target.matches('.cell')) setTi
 
 // Карусель: какая карточка сейчас по центру → точки
 document.addEventListener('scroll', e => {
+  if (e.target.id === 'main') { syncHeadCompact(); return; }
   const car = e.target;
   if (car.id !== 'carousel') return;
   const w = car.firstElementChild?.offsetWidth || 1;
