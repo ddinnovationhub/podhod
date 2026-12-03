@@ -152,6 +152,15 @@ svg { display: block; }
 .hero ul { list-style: none; margin: 14px 0 18px; padding: 0; display: grid; gap: 8px; }
 .hero li { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
 .hero li span:last-child { color: var(--muted); white-space: nowrap; }
+/* Карусель дней на главной */
+.carousel { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.carousel::-webkit-scrollbar { display: none; }
+.carousel .hero { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; }
+.carousel.multi .hero { flex-basis: calc(100% - 22px); }
+.carousel .hero .btn.xl { margin-top: auto; }
+.dots { display: flex; justify-content: center; gap: 6px; margin-top: 12px; }
+.dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--surface-3); transition: width .2s ease, background .2s ease; }
+.dots i.on { width: 18px; background: var(--accent-text); }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
 .week div { text-align: center; font-size: 12px; color: var(--muted); }
 .week i { display: block; height: 36px; border-radius: 12px; background: var(--surface-2); margin-bottom: 6px; }
@@ -247,7 +256,7 @@ svg { display: block; }
 
 .plan-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .plan-row:last-child { border-bottom: 0; }
-.plan-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.plan-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .plan-fields label { font-size: 11px; color: var(--muted); font-weight: 600; text-align: center; }
 .plan-fields .cell { height: 42px; font-size: 17px; margin-top: 4px; }
 .plan-tools { display: flex; gap: 6px; }

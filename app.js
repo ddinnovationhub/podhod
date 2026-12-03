@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -226,6 +226,8 @@ function render() {
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && !el.value) el.value = v; });
   if (focusId && lastTab === ui.tab) document.getElementById(focusId)?.focus({ preventScroll: true });
   lastTab = ui.tab;
+  const car = document.getElementById('carousel');
+  if (car && ui.heroIdx) { const c = car.children[ui.heroIdx]; if (c) car.scrollLeft = c.offsetLeft - car.offsetLeft - 16; else ui.heroIdx = 0; }
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === ui.tab);
     t.classList.toggle('live', t.dataset.tab === 'today' && !!data.active);
@@ -250,17 +252,23 @@ function viewToday() {
 
   let hero;
   if (nd) {
-    hero = `<section class="hero">
-      <div class="day-letter">${days().length > 1 ? `${tr('Следующая', 'Up next')} · ${esc(prog().name)}` : tr('Ваша программа', 'Your program')}</div>
-      <h2>${esc(dayTitle(nd))}</h2>
-      <div class="muted small">${nd.items.length} ${pl(nd.items.length, ['упражнение', 'упражнения', 'упражнений'], ['exercise', 'exercises'])}</div>
-      <ul>${nd.items.slice(0, 6).map(it => {
+    // Карусель дней: начиная со следующего по очереди, свайп влево/вправо
+    const ds = days(), k0 = ds.indexOf(nd);
+    const order = ds.map((_, k) => ds[(k0 + k) % ds.length]);
+    const card = (d, k) => `<section class="hero" data-idx="${k}">
+      <div class="day-letter">${k === 0 ? (ds.length > 1 ? `${tr('Следующая', 'Up next')} · ${esc(prog().name)}` : tr('Ваша программа', 'Your program')) : `${tr('День', 'Day')} ${ds.indexOf(d) + 1} / ${ds.length} · ${esc(prog().name)}`}</div>
+      <h2>${esc(dayTitle(d))}</h2>
+      <div class="muted small">${d.items.length} ${pl(d.items.length, ['упражнение', 'упражнения', 'упражнений'], ['exercise', 'exercises'])}</div>
+      ${d.items.length ? `<ul>${d.items.slice(0, 6).map(it => {
         const r = getRec(it.exId, it);
         return `<li><span>${esc(exName(it.exId))}</span><span>${r ? fmtNum(r.w) + ' ' + tr('кг', 'kg') + ' · ' : ''}${planLabel(it)}</span></li>`;
-      }).join('')}${nd.items.length > 6 ? `<li class="muted">${tr(`ещё ${nd.items.length - 6}…`, `${nd.items.length - 6} more…`)}</li>` : ''}</ul>
-      <button class="btn primary xl block" data-action="start" data-id="${nd.id}">${ICON.play} ${tr('Начать', 'Start')}</button>
-    </section>
-    ${days().length > 1 ? `<div class="sec">${tr('Другой день', 'Another day')}</div><div class="chips">${days().filter(d => d.id !== nd.id).map(d => `<button class="btn sm" data-action="start" data-id="${d.id}">${esc(d.name)}</button>`).join('')}<button class="btn sm ghost" data-action="start">${tr('Свободная', 'Free')}</button></div>` : `<div class="spacer"></div><button class="btn block ghost" data-action="start">${tr('Свободная тренировка', 'Free workout')}</button>`}`;
+      }).join('')}${d.items.length > 6 ? `<li class="muted">${tr(`ещё ${d.items.length - 6}…`, `${d.items.length - 6} more…`)}</li>` : ''}</ul>`
+        : `<p class="muted" style="margin:14px 0 18px">${tr('В этом дне пока нет упражнений.', 'No exercises in this day yet.')} <button class="link" data-action="edit-day" data-id="${d.id}">${tr('Добавить', 'Add')}</button></p>`}
+      <button class="btn primary xl block" data-action="start" data-id="${d.id}">${ICON.play} ${tr('Начать', 'Start')}</button>
+    </section>`;
+    hero = `<div class="carousel ${order.length > 1 ? 'multi' : ''}" id="carousel">${order.map(card).join('')}</div>
+      ${order.length > 1 ? `<div class="dots" id="dots" aria-hidden="true">${order.map((_, k) => `<i class="${k === (ui.heroIdx || 0) ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+      <div class="spacer"></div><button class="btn block ghost" data-action="start">${tr('Свободная тренировка', 'Free workout')}</button>`;
   } else {
     hero = `<section class="hero">
       <div class="day-letter">${tr('Начало', 'Get started')}</div>
@@ -331,6 +339,7 @@ function exCard(it, i) {
         <button class="ex-name" data-action="open-ex" data-id="${it.exId}">${esc(exName(it.exId))}</button>
         <div class="chips ex-meta">
           ${it.plan ? `<span class="chip">${planLabel(it.plan)}</span>` : ''}
+          ${it.plan?.rest ? `<span class="chip">⏱ ${fmtClock(it.plan.rest * 1000)}</span>` : ''}
           ${rec ? `<span class="chip ${rec.src === 'ai' ? 'ai' : 'accent'}">${rec.src === 'ai' ? ICON.spark : ''}${tr('Цель', 'Target')} ${fmtNum(rec.w)} ${tr('кг', 'kg')} × ${rec.r}</span>` : `<span class="chip">${tr('Первый раз', 'First time')}</span>`}
         </div>
       </div>
@@ -594,8 +603,8 @@ const modalViews = {
               <button class="icon-btn" data-action="day-del" data-i="${i}" aria-label="${tr('Удалить', 'Delete')}">${ICON.trash}</button>
             </div>
             <div class="plan-fields">
-              ${[['sets', tr('Подходы', 'Sets'), 'numeric'], ['repMin', tr('Повт. от', 'Reps min'), 'numeric'], ['repMax', tr('Повт. до', 'Reps max'), 'numeric'], ['step', tr('Шаг, кг', 'Step, kg'), 'decimal']].map(([k, l, im]) =>
-                `<label>${l}<input class="cell plan-in" data-i="${i}" data-k="${k}" inputmode="${im}" value="${esc(it[k])}"></label>`).join('')}
+              ${[['sets', tr('Подходы', 'Sets'), 'numeric'], ['repMin', tr('Повт. от', 'Reps min'), 'numeric'], ['repMax', tr('Повт. до', 'Reps max'), 'numeric'], ['step', tr('Шаг, кг', 'Step, kg'), 'decimal'], ['rest', tr('Отдых, с', 'Rest, s'), 'numeric']].map(([k, l, im]) =>
+                `<label>${l}<input class="cell plan-in" data-i="${i}" data-k="${k}" inputmode="${im}" value="${esc(it[k] ?? '')}"${k === 'rest' ? ` placeholder="${data.settings.rest}"` : ''}></label>`).join('')}
             </div></div>`).join('') : `<p class="muted" style="padding:10px 0">${tr('Добавьте упражнения этого дня', 'Add exercises for this day')}</p>`}</div>
         <div class="spacer"></div>
         <button class="btn block" data-action="pick" data-ctx="day">${ICON.plus} ${tr('Добавить упражнение', 'Add exercise')}</button>
@@ -735,11 +744,12 @@ function startWorkout(dayId) {
     name: d ? dayTitle(d) : (h < 12 ? tr('Утренняя тренировка', 'Morning workout') : h < 18 ? tr('Дневная тренировка', 'Afternoon workout') : tr('Вечерняя тренировка', 'Evening workout')),
     items: d ? d.items.map(it => newItem(it.exId, it)) : [],
   };
+  ui.heroIdx = 0;
   save(); ui.tab = 'today'; ui.modals = []; render(); keepAwake();
   window.scrollTo(0, 0);
 }
 function newItem(exId, plan) {
-  const p = plan ? { sets: +plan.sets || 3, repMin: +plan.repMin || 8, repMax: +plan.repMax || +plan.repMin || 12, step: num(plan.step) || 2.5 } : null;
+  const p = plan ? { sets: +plan.sets || 3, repMin: +plan.repMin || 8, repMax: +plan.repMax || +plan.repMin || 12, step: num(plan.step) || 2.5, rest: Math.round(num(plan.rest)) || null } : null;
   const last = sessionsFor(exId)[0];
   const n = p ? p.sets : last ? last.it.sets.length : 3;
   return { exId, plan: p, sets: Array.from({ length: n }, () => ({ w: '', r: '', done: false })) };
@@ -778,9 +788,10 @@ function beep() {
     });
   } catch {}
 }
-function startRest() {
+// Отдых: из плана упражнения, иначе общий из настроек
+function startRest(it) {
   const a = data.active; if (!a) return;
-  a.restTotal = data.settings.rest * 1000; a.restEnd = Date.now() + a.restTotal; restAlerted = 0;
+  a.restTotal = (it?.plan?.rest || data.settings.rest) * 1000; a.restEnd = Date.now() + a.restTotal; restAlerted = 0;
 }
 function tick() {
   const a = data.active;
@@ -965,7 +976,7 @@ document.addEventListener('click', e => {
         if (s.r === '' && Number.isFinite(sg.r)) s.r = String(sg.r);
         if (!(num(s.r) > 0)) { toast(tr('Укажите количество повторов', 'Enter the number of reps')); return; }
         if (s.w === '') s.w = '0';
-        s.done = true; vibrate(15); startRest();
+        s.done = true; vibrate(15); startRest(it);
       } else { s.done = false; }
       save(); render(); break;
     }
@@ -1080,7 +1091,9 @@ document.addEventListener('input', e => {
     s[t.dataset.k] = t.value.replace(',', '.').replace(/[^\d.]/g, ''); save();
   } else if (t.classList.contains('plan-in')) {
     const d = dayById(ui.modals[ui.modals.length - 1]?.id); if (!d) return;
-    const v = num(t.value); d.items[+t.dataset.i][t.dataset.k] = Number.isFinite(v) ? v : ''; save();
+    let v = num(t.value);
+    if (t.dataset.k === 'rest' && /^\s*\d+\s*:\s*\d{1,2}\s*$/.test(t.value)) { const [m, x] = t.value.split(':').map(Number); v = m * 60 + x; }
+    d.items[+t.dataset.i][t.dataset.k] = Number.isFinite(v) ? v : ''; save();
   } else if (t.id === 'wname' && data.active) { data.active.name = t.value; save(); }
   else if (t.id === 'day-name') { const d = dayById(t.dataset.d); if (d) { d.name = t.value; save(); } }
   else if (t.id === 'pick-q') { ui.modals[ui.modals.length - 1].q = t.value; $('#pick-list').innerHTML = pickList(t.value); }
@@ -1104,6 +1117,17 @@ document.addEventListener('keydown', e => {
   else { t.blur(); t.parentElement.querySelector('.check').click(); }
 });
 document.addEventListener('focusin', e => { if (e.target.matches('.cell')) setTimeout(() => e.target.select?.(), 0); });
+
+// Карусель: какая карточка сейчас по центру → точки
+document.addEventListener('scroll', e => {
+  const car = e.target;
+  if (car.id !== 'carousel') return;
+  const w = car.firstElementChild?.offsetWidth || 1;
+  const idx = Math.round(car.scrollLeft / (w + 12));
+  if (idx === ui.heroIdx) return;
+  ui.heroIdx = idx;
+  document.querySelectorAll('#dots i').forEach((d, k) => d.classList.toggle('on', k === idx));
+}, true);
 
 /* ---------------- Template / Export / Import ---------------- */
 function applyTemplate() {
