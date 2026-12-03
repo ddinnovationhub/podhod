@@ -197,7 +197,7 @@ svg { display: block; }
 .row .grow { flex: 1; min-width: 0; }
 .row .title { font-weight: 650; }
 .row .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.row .chev { width: 18px; height: 18px; color: var(--faint); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.chev { width: 18px; height: 18px; color: var(--faint); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .row .right { text-align: right; flex: none; }
 .row .right b { display: block; font-size: 17px; }
 .group-label { padding: 14px 16px 6px; font-size: 12px; font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }

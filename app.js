@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -46,6 +46,8 @@ const plural = (n, f) => { const a = Math.abs(n) % 100, b = a % 10; return f[a >
 const fmtNum = n => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 const e1rm = (w, r) => (r <= 0 || w <= 0) ? 0 : r === 1 ? w : w * (1 + r / 30);
 const DAY = 864e5;
+const norm = s => String(s).toLowerCase().replace(/ё/g, 'е').trim();
+const matches = (name, q) => { const n = norm(name); return norm(q).split(/\s+/).filter(Boolean).every(w => n.includes(w)); };
 const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const fmtDate = (t, o = { weekday: 'short', day: 'numeric', month: 'long' }) => new Date(t).toLocaleDateString('ru-RU', o);
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -60,16 +62,25 @@ function fresh() {
   return {
     v: 2,
     exercises: LIB.map(([name, group]) => ({ id: uid(), name, group })),
-    days: [], workouts: [], recs: {}, active: null, review: null,
+    programs: [], activeProgram: null, workouts: [], recs: {}, active: null, review: null,
     settings: { rest: 120, apiKey: '', model: '', goal: 'Сила и масса', level: '', bw: '', notes: '' },
   };
 }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && Array.isArray(d.exercises)) { const f = fresh(); return Object.assign(f, d, { settings: Object.assign(f.settings, d.settings) }); }
+    if (d && Array.isArray(d.exercises)) { const f = fresh(); return migrate(Object.assign(f, d, { settings: Object.assign(f.settings, d.settings) })); }
   } catch {}
   return fresh();
+}
+// Старый формат (одна программа с днями) → список программ
+function migrate(d) {
+  if (Array.isArray(d.days)) {
+    if (d.days.length && !d.programs.length) { const p = { id: uid(), name: 'Моя программа', days: d.days }; d.programs.push(p); d.activeProgram = p.id; }
+    delete d.days;
+  }
+  if (!d.programs.some(p => p.id === d.activeProgram)) d.activeProgram = d.programs[0]?.id || null;
+  return d;
 }
 let data = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { toast('Не удалось сохранить — память заполнена'); } }
@@ -78,7 +89,11 @@ const ui = { tab: 'today', modals: [], histFilter: 'all', models: null };
 
 const exById = id => data.exercises.find(e => e.id === id);
 const exName = id => exById(id)?.name || 'Удалённое упражнение';
-const dayById = id => data.days.find(d => d.id === id);
+const prog = () => data.programs.find(p => p.id === data.activeProgram) || null;
+const days = () => prog()?.days || [];
+const dayById = id => { for (const p of data.programs) { const d = p.days.find(x => x.id === id); if (d) return d; } return null; };
+const dayTitle = d => { const p = progOfDay(d.id); return p && p.days.length === 1 ? p.name : d.name; };
+const progOfDay = id => data.programs.find(p => p.days.some(d => d.id === id));
 
 /* ---------------- Analytics ---------------- */
 function sessionsFor(exId, beforeTs = Infinity) {
@@ -144,11 +159,12 @@ function getRec(exId, plan) {
 }
 
 function nextDay() {
-  if (!data.days.length) return null;
-  const last = data.workouts.find(w => w.dayId && dayById(w.dayId));
-  if (!last) return data.days[0];
-  const i = data.days.findIndex(d => d.id === last.dayId);
-  return data.days[(i + 1) % data.days.length];
+  const ds = days();
+  if (!ds.length) return null;
+  const last = data.workouts.find(w => w.dayId && ds.some(d => d.id === w.dayId));
+  if (!last) return ds[0];
+  const i = ds.findIndex(d => d.id === last.dayId);
+  return ds[(i + 1) % ds.length];
 }
 
 /* ---------------- Rendering ---------------- */
@@ -174,15 +190,15 @@ function viewToday() {
   const hello = h < 6 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   const wk = data.workouts.filter(w => w.start > Date.now() - 7 * DAY);
   const t0 = startOfDay(Date.now());
-  const days = Array.from({ length: 7 }, (_, k) => t0 - (6 - k) * DAY);
+  const week = Array.from({ length: 7 }, (_, k) => t0 - (6 - k) * DAY);
   const trained = new Set(data.workouts.map(w => startOfDay(w.start)));
   const lastAi = data.workouts.find(w => w.ai?.status === 'done');
 
   let hero;
   if (nd) {
     hero = `<section class="hero">
-      <div class="day-letter">Следующая по программе</div>
-      <h2>${esc(nd.name)}</h2>
+      <div class="day-letter">${days().length > 1 ? `Следующая · ${esc(prog().name)}` : 'Ваша программа'}</div>
+      <h2>${esc(dayTitle(nd))}</h2>
       <div class="muted small">${nd.items.length} ${plural(nd.items.length, ['упражнение', 'упражнения', 'упражнений'])}</div>
       <ul>${nd.items.slice(0, 6).map(it => {
         const r = getRec(it.exId, it);
@@ -190,13 +206,13 @@ function viewToday() {
       }).join('')}${nd.items.length > 6 ? `<li class="muted">ещё ${nd.items.length - 6}…</li>` : ''}</ul>
       <button class="btn primary xl block" data-action="start" data-id="${nd.id}">${ICON.play} Начать</button>
     </section>
-    ${data.days.length > 1 ? `<div class="sec">Другой день</div><div class="chips">${data.days.filter(d => d.id !== nd.id).map(d => `<button class="btn sm" data-action="start" data-id="${d.id}">${esc(d.name)}</button>`).join('')}<button class="btn sm ghost" data-action="start">Свободная</button></div>` : `<div class="spacer"></div><button class="btn block ghost" data-action="start">Свободная тренировка</button>`}`;
+    ${days().length > 1 ? `<div class="sec">Другой день</div><div class="chips">${days().filter(d => d.id !== nd.id).map(d => `<button class="btn sm" data-action="start" data-id="${d.id}">${esc(d.name)}</button>`).join('')}<button class="btn sm ghost" data-action="start">Свободная</button></div>` : `<div class="spacer"></div><button class="btn block ghost" data-action="start">Свободная тренировка</button>`}`;
   } else {
     hero = `<section class="hero">
       <div class="day-letter">Начало</div>
-      <h2>Добавьте свою программу</h2>
-      <p class="muted" style="margin:0 0 18px">Заведите тренировочные дни с упражнениями, подходами и диапазоном повторов. Приложение будет подставлять веса и следить за прогрессом.</p>
-      <button class="btn primary xl block" data-action="tab" data-tab="program">Создать программу</button>
+      <h2>Создайте свою программу</h2>
+      <p class="muted" style="margin:0 0 18px">Добавьте упражнения, подходы и диапазон повторов. Приложение будет подставлять веса и следить за прогрессом.</p>
+      <button class="btn primary xl block" data-action="new-prog">Создать программу</button>
       <div class="spacer"></div>
       <button class="btn block ghost" data-action="start">Свободная тренировка</button>
     </section>`;
@@ -205,7 +221,7 @@ function viewToday() {
   return `<header class="page-head"><div><div class="eyebrow">${cap(fmtDate(Date.now()))}</div><h1>${hello}</h1></div></header>
     ${hero}
     <div class="sec">Неделя</div>
-    <div class="week">${days.map(t => `<div class="${trained.has(t) ? 'on' : ''} ${t === t0 ? 'today' : ''}"><i></i><b>${fmtDate(t, { weekday: 'short' })}</b></div>`).join('')}</div>
+    <div class="week">${week.map(t => `<div class="${trained.has(t) ? 'on' : ''} ${t === t0 ? 'today' : ''}"><i></i><b>${fmtDate(t, { weekday: 'short' })}</b></div>`).join('')}</div>
     <div class="spacer"></div>
     <div class="stats">
       <div class="stat"><b>${wk.length}</b><span>за 7 дней</span></div>
@@ -287,18 +303,24 @@ function exCard(it, i) {
 
 /* ----- Program ----- */
 function viewProgram() {
-  return `<header class="page-head"><div><div class="eyebrow">Ваш план</div><h1>Программа</h1></div>
-      <button class="btn sm primary" data-action="add-day">${ICON.plus} День</button></header>
-    ${data.days.length ? data.days.map((d, k) => `<button class="card tap" data-action="edit-day" data-id="${d.id}">
+  const p = prog();
+  if (!p) return `<header class="page-head"><div><div class="eyebrow">Ваш план</div><h1>Программы</h1></div></header>
+    <div class="empty"><div class="big">📋</div><h3>Программ пока нет</h3><p>Создайте программу и добавьте в неё упражнения: подходы, диапазон повторов и шаг веса задаёте сами. Программ может быть сколько угодно.</p>
+      <button class="btn primary" data-action="new-prog">${ICON.plus} Новая программа</button><div class="spacer"></div>
+      <button class="btn ghost" data-action="template">Взять шаблон «Верх / Низ»</button></div>`;
+  const one = p.days.length === 1;
+  return `<header class="page-head"><div><div class="eyebrow">Активная программа</div><h1>${esc(p.name)}</h1></div>
+      <button class="icon-btn" data-action="edit-prog" aria-label="Настроить программу"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></header>
+    <div class="seg" style="margin-bottom:18px">${data.programs.map(x => `<button class="${x.id === p.id ? 'on' : ''}" data-action="switch-prog" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button data-action="new-prog">＋ Новая</button></div>
+    ${p.days.map((d, k) => `<button class="card tap" data-action="edit-day" data-id="${d.id}">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
-          <div><div class="eyebrow" style="margin:0">День ${k + 1}</div><h3 style="margin:2px 0 8px;font-size:20px">${esc(d.name)}</h3></div>${ICON.chev}
+          <div>${one ? '' : `<div class="eyebrow" style="margin:0">День ${k + 1}</div>`}<h3 style="margin:2px 0 8px;font-size:20px">${esc(one ? 'Упражнения' : d.name)}</h3></div>${ICON.chev}
         </div>
-        <div class="muted small" style="line-height:1.6">${d.items.length ? d.items.map(it => `${esc(exName(it.exId))} <span style="color:var(--faint)">${planLabel(it)}</span>`).join('<br>') : 'Нет упражнений'}</div>
-      </button>`).join('') :
-      `<div class="empty"><div class="big">📋</div><h3>Программа пустая</h3><p>Создайте тренировочные дни: например, «Верх», «Низ» или «Грудь + трицепс». Дни будут идти по кругу.</p>
-       <button class="btn primary" data-action="add-day">${ICON.plus} Первый день</button><div class="spacer"></div>
-       <button class="btn ghost" data-action="template">Взять шаблон «Верх / Низ»</button></div>`}
-    ${data.days.length ? `<p class="muted small" style="margin:16px 4px">Дни идут по кругу: после последнего снова первый. Порядок меняется в редакторе дня.</p>` : ''}`;
+        <div class="muted small" style="line-height:1.6">${d.items.length ? d.items.map(it => `${esc(exName(it.exId))} <span style="color:var(--faint)">${planLabel(it)}</span>`).join('<br>') : 'Нажмите, чтобы добавить упражнения'}</div>
+      </button>`).join('')}
+    <div class="spacer"></div>
+    <button class="btn block ghost" data-action="add-day">${ICON.plus} ${one ? 'Разбить на дни (добавить день)' : 'Добавить день'}</button>
+    <p class="muted small" style="margin:16px 4px">${one ? 'Если программа делится на дни (например, «Верх» и «Низ»), добавьте день — дни будут идти по кругу.' : 'Дни идут по кругу: после последнего снова первый.'} Новые упражнения можно создать прямо при добавлении — просто введите название в поиске.</p>`;
 }
 
 /* ----- History ----- */
@@ -467,6 +489,18 @@ const modalViews = {
     };
   },
 
+  progForm(m) {
+    const p = m.id ? data.programs.find(x => x.id === m.id) : null;
+    return {
+      title: p ? 'Программа' : 'Новая программа',
+      body: `<label class="field"><span>Название</span><input class="input" id="pf-name" value="${esc(p?.name || '')}" placeholder="например, Сила — зима" autocomplete="off"></label>
+        <button class="btn primary block" data-action="save-prog" data-id="${p?.id || ''}">${p ? 'Сохранить' : 'Создать и добавить упражнения'}</button>
+        ${p ? `<div class="spacer"></div><button class="btn block" data-action="dup-prog">Сделать копию</button>
+        <div class="spacer"></div><button class="btn block danger" data-action="del-prog" data-id="${p.id}">Удалить программу</button>` : ''}`,
+      after() { if (!p) $('#pf-name').focus(); },
+    };
+  },
+
   exForm(m) {
     const e = m.id ? exById(m.id) : { name: m.name || '', group: m.group || 'Другое' };
     return {
@@ -482,8 +516,8 @@ const modalViews = {
     const d = dayById(m.id);
     if (!d) return { title: 'День', body: '' };
     return {
-      title: 'День программы', full: true,
-      body: `<label class="field"><span>Название</span><input class="input" id="day-name" data-d="${d.id}" value="${esc(d.name)}" placeholder="например, Верх A" autocomplete="off"></label>
+      title: progOfDay(d.id)?.days.length === 1 ? progOfDay(d.id).name : 'День программы', full: true,
+      body: `${progOfDay(d.id)?.days.length === 1 ? '' : `<label class="field"><span>Название дня</span><input class="input" id="day-name" data-d="${d.id}" value="${esc(d.name)}" placeholder="например, Верх A" autocomplete="off"></label>`}
         <div class="sec" style="margin-top:8px">Упражнения</div>
         <div class="card" style="padding:4px 14px">${d.items.length ? d.items.map((it, i) => `<div class="plan-row">
             <button class="ex-name" style="font-size:16px" data-action="open-ex" data-id="${it.exId}">${esc(exName(it.exId))}</button>
@@ -499,7 +533,7 @@ const modalViews = {
         <div class="spacer"></div>
         <button class="btn block" data-action="pick" data-ctx="day">${ICON.plus} Добавить упражнение</button>
         <p class="muted small" style="margin:14px 4px">«Шаг» — на сколько кг повышать вес, когда все подходы сделаны на верхней границе повторов.</p>
-        <button class="btn block danger" data-action="del-day" data-id="${d.id}">Удалить день</button>`,
+        ${progOfDay(d.id)?.days.length > 1 ? `<button class="btn block danger" data-action="del-day" data-id="${d.id}">Удалить день</button>` : ''}`,
     };
   },
 
@@ -608,8 +642,8 @@ function pickList(q) {
   const ql = q.trim().toLowerCase();
   const m = ui.modals[ui.modals.length - 1];
   const already = new Set(m?.ctx === 'active' ? data.active?.items.map(i => i.exId) : (dayById(m?.dayId)?.items || []).map(i => i.exId));
-  const list = data.exercises.filter(e => !ql || e.name.toLowerCase().includes(ql));
-  const exact = data.exercises.some(e => e.name.toLowerCase() === ql);
+  const list = data.exercises.filter(e => !ql || matches(e.name, ql));
+  const exact = data.exercises.some(e => norm(e.name) === norm(ql));
   let html = '';
   if (ql && !exact) html += `<button class="card tap" style="margin-bottom:12px" data-action="pick-new" data-name="${esc(q.trim())}"><b class="link">${ICON.plus.replace('<svg', '<svg style="display:inline;width:16px;height:16px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2.4"')} Создать «${esc(q.trim())}»</b></button>`;
   const byG = GROUPS.map(g => [g, list.filter(e => e.group === g)]).filter(([, l]) => l.length);
@@ -619,7 +653,7 @@ function pickList(q) {
 }
 function libList(q) {
   const ql = q.trim().toLowerCase();
-  const list = data.exercises.filter(e => !ql || e.name.toLowerCase().includes(ql));
+  const list = data.exercises.filter(e => !ql || matches(e.name, ql));
   const byG = GROUPS.map(g => [g, list.filter(e => e.group === g)]).filter(([, l]) => l.length);
   return byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${g}</div>${l.map(e => `<button class="row" data-action="open-ex" data-id="${e.id}"><div class="grow"><div class="title">${esc(e.name)}</div></div>${ICON.chev}</button>`).join('')}`).join('')}</div>` : '<div class="empty">Ничего не найдено</div>';
 }
@@ -631,7 +665,7 @@ function startWorkout(dayId) {
   const h = new Date().getHours();
   data.active = {
     id: uid(), dayId: d?.id || null, start: Date.now(), restEnd: 0, restTotal: 0,
-    name: d ? d.name : (h < 12 ? 'Утренняя тренировка' : h < 18 ? 'Дневная тренировка' : 'Вечерняя тренировка'),
+    name: d ? dayTitle(d) : (h < 12 ? 'Утренняя тренировка' : h < 18 ? 'Дневная тренировка' : 'Вечерняя тренировка'),
     items: d ? d.items.map(it => newItem(it.exId, it)) : [],
   };
   save(); ui.tab = 'today'; ui.modals = []; render(); keepAwake();
@@ -796,7 +830,8 @@ async function runReview() {
     profile: profile(),
     period_days: 30, workouts_count: ws.length,
     workouts_per_week: Math.round(ws.length / 30 * 7 * 10) / 10,
-    program_days: data.days.map(d => ({ name: d.name, exercises: d.items.map(it => `${exName(it.exId)} ${planLabel(it)}`) })),
+    program: prog()?.name || null,
+    program_days: days().map(d => ({ name: d.name, exercises: d.items.map(it => `${exName(it.exId)} ${planLabel(it)}`) })),
     volume_by_muscle_group_kg: GROUPS.reduce((o, g) => { const v = ws.reduce((a, w) => a + w.items.filter(it => exById(it.exId)?.group === g).reduce((b, it) => b + volume(it.sets), 0), 0); if (v) o[g] = Math.round(v); return o; }, {}),
     exercises: exIds.map(id => {
       const s = sessionsFor(id).filter(x => x.w.start >= since).reverse();
@@ -912,7 +947,7 @@ document.addEventListener('click', e => {
       data.exercises = data.exercises.filter(x => x.id !== id);
       data.workouts.forEach(w => { w.items = w.items.filter(it => it.exId !== id); });
       data.workouts = data.workouts.filter(w => w.items.length);
-      data.days.forEach(d => { d.items = d.items.filter(it => it.exId !== id); });
+      data.programs.forEach(p => p.days.forEach(d => { d.items = d.items.filter(it => it.exId !== id); }));
       if (a) a.items = a.items.filter(it => it.exId !== id);
       delete data.recs[id];
       save(); ui.modals = ui.modals.filter(m => m.id !== id && m.type !== 'exForm'); render(); break;
@@ -920,9 +955,25 @@ document.addEventListener('click', e => {
     case 'open-ex': openModal({ type: 'exercise', id }); break;
     case 'add-to-active': if (a && !a.items.some(it => it.exId === id)) { a.items.push(newItem(id)); save(); ui.modals = []; ui.tab = 'today'; render(); toast('Добавлено'); } break;
 
-    case 'add-day': { const d = { id: uid(), name: `День ${String.fromCharCode(65 + data.days.length)}`, items: [] }; data.days.push(d); save(); render(); openModal({ type: 'day', id: d.id }); break; }
+    case 'add-day': { const p = prog(); if (!p) { openModal({ type: 'progForm' }); break; } const d = { id: uid(), name: `День ${String.fromCharCode(65 + p.days.length)}`, items: [] }; p.days.push(d); save(); render(); openModal({ type: 'day', id: d.id }); break; }
+    case 'new-prog': openModal({ type: 'progForm' }); break;
+    case 'edit-prog': openModal({ type: 'progForm', id: data.activeProgram }); break;
+    case 'switch-prog': data.activeProgram = id; save(); render(); toast('Активная программа: ' + prog().name); break;
+    case 'save-prog': {
+      const name = $('#pf-name').value.trim(); if (!name) { toast('Введите название'); return; }
+      if (id) { data.programs.find(p => p.id === id).name = name; save(); closeModal(); render(); break; }
+      const p = { id: uid(), name, days: [{ id: uid(), name: 'День A', items: [] }] };
+      data.programs.push(p); data.activeProgram = p.id; save(); ui.modals = []; ui.tab = 'program'; render();
+      openModal({ type: 'day', id: p.days[0].id }); break;
+    }
+    case 'dup-prog': {
+      const src = prog(); if (!src) break;
+      const p = { id: uid(), name: src.name + ' (копия)', days: src.days.map(d => ({ id: uid(), name: d.name, items: d.items.map(it => ({ ...it })) })) };
+      data.programs.push(p); data.activeProgram = p.id; save(); ui.modals = []; render(); toast('Создана копия — меняйте её'); break;
+    }
+    case 'del-prog': if (confirm('Удалить программу? История тренировок сохранится.')) { data.programs = data.programs.filter(p => p.id !== id); data.activeProgram = data.programs[0]?.id || null; save(); ui.modals = []; render(); } break;
     case 'edit-day': openModal({ type: 'day', id }); break;
-    case 'del-day': if (confirm('Удалить этот день программы? История тренировок сохранится.')) { data.days = data.days.filter(d => d.id !== id); save(); closeModal(); render(); } break;
+    case 'del-day': if (confirm('Удалить этот день программы? История тренировок сохранится.')) { const p = progOfDay(id); if (p) p.days = p.days.filter(d => d.id !== id); save(); closeModal(); render(); } break;
     case 'day-move': { const d = dayById(top.id), k = i + +el.dataset.dir; [d.items[i], d.items[k]] = [d.items[k], d.items[i]]; save(); renderModal(); render(); break; }
     case 'day-del': { const d = dayById(top.id); d.items.splice(i, 1); save(); renderModal(); render(); break; }
     case 'template': applyTemplate(); break;
@@ -968,7 +1019,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 's-model') { data.settings.model = t.value; save(); toast('Модель: ' + t.value); }
-  else if (t.classList.contains('plan-in')) render(); // обновить карточку дня под модалкой
+  else if (t.classList.contains('plan-in')) $('#main').innerHTML = views[ui.tab](); // обновить фон, не трогая открытый редактор
   else if (t.id === 'import-file' && t.files[0]) importData(t.files[0]);
 });
 // Enter в поле веса → к повторам, в повторах → отметить подход
@@ -985,12 +1036,14 @@ document.addEventListener('focusin', e => { if (e.target.matches('.cell')) setTi
 function applyTemplate() {
   const find = n => data.exercises.find(e => e.name === n)?.id;
   const mk = (name, list) => ({ id: uid(), name, items: list.map(([n, s, a, b, st]) => ({ exId: find(n), sets: s, repMin: a, repMax: b, step: st })).filter(x => x.exId) });
-  data.days = [
+  const prg = { id: uid(), name: 'Верх / Низ', days: [] };
+  prg.days = [
     mk('Верх A', [['Жим штанги лёжа', 4, 6, 8, 2.5], ['Тяга штанги в наклоне', 4, 6, 10, 2.5], ['Жим гантелей сидя', 3, 8, 12, 2], ['Тяга верхнего блока', 3, 8, 12, 2.5], ['Подъём гантелей на бицепс', 3, 10, 15, 1], ['Разгибания на блоке', 3, 10, 15, 2.5]]),
     mk('Низ A', [['Приседания со штангой', 4, 5, 8, 2.5], ['Румынская тяга', 3, 8, 10, 2.5], ['Жим ногами', 3, 10, 15, 5], ['Сгибания ног', 3, 10, 15, 2.5], ['Подъёмы на носки', 4, 10, 15, 5], ['Скручивания', 3, 12, 20, 2.5]]),
     mk('Верх B', [['Жим штанги стоя', 4, 6, 8, 2.5], ['Подтягивания', 4, 6, 10, 2.5], ['Жим гантелей на наклонной', 3, 8, 12, 2], ['Тяга горизонтального блока', 3, 10, 12, 2.5], ['Махи гантелями в стороны', 3, 12, 20, 1], ['Молотки', 3, 10, 12, 1]]),
     mk('Низ B', [['Становая тяга', 3, 4, 6, 5], ['Болгарские сплит-приседания', 3, 8, 12, 2], ['Разгибания ног', 3, 12, 15, 2.5], ['Сгибания ног', 3, 10, 15, 2.5], ['Подъём ног в висе', 3, 10, 15, 2.5]]),
   ];
+  data.programs.push(prg); data.activeProgram = prg.id;
   save(); render(); toast('Шаблон добавлен — отредактируйте под себя');
 }
 function exportData() {
