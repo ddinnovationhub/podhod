@@ -67,7 +67,7 @@ async function accessToken() {
 /* ---------- Auth (email + пароль) ---------- */
 async function afterLogin(r) {
   if (!r?.access_token) throw new Error(tr('Аккаунт создан, но требуется подтверждение email. Отключите «Confirm email» в Supabase и войдите снова.', 'Account created, but email confirmation is required. Disable “Confirm email” in Supabase and sign in again.'));
-  setSession(r);
+  setSession(r); cloud.grants = null;
   cloud.meta = { syncedAt: null, dirty: true, lastOk: 0 }; saveMeta();
   await syncNow(true);
 }
@@ -80,7 +80,7 @@ async function signUp(email, password) {
 async function logout() {
   try { await sb('/auth/v1/logout', { method: 'POST' }); } catch {}
   setSession(null); cloud.meta = { syncedAt: null, dirty: false, lastOk: 0 }; saveMeta();
-  cloud.status = 'idle'; render();
+  cloud.grants = null; cloud.status = 'idle'; render();
 }
 
 /* ---------- Data ---------- */
@@ -235,6 +235,13 @@ document.addEventListener('click', async e => {
       render();
     } else if (a === 'cloud-mode') { cloud.mode = cloud.mode === 'signup' ? 'login' : 'signup'; cloud.error = ''; render(); }
     else if (a === 'cloud-sync') { await syncNow(); render(); }
+    else if (a === 'cloud-copy-mcp') { try { await navigator.clipboard.writeText(MCP_URL); toast(tr('Адрес скопирован', 'URL copied')); } catch { toast(MCP_URL); } }
+    else if (a === 'cloud-revoke') {
+      if (!confirm(tr('Отключить этого ассистента? Он больше не сможет читать ваши тренировки.', 'Revoke this assistant? It will no longer be able to read your workouts.'))) return;
+      el.disabled = true;
+      await sb('/auth/v1/user/oauth/grants?client_id=' + encodeURIComponent(el.dataset.id), { method: 'DELETE' });
+      cloud.grants = cloud.grants.filter(g => g.client?.id !== el.dataset.id); toast(tr('Доступ отключён', 'Access revoked')); render();
+    }
     else if (a === 'cloud-logout') { if (confirm(tr('Выйти из облака? Данные на этом телефоне останутся.', 'Sign out of the cloud? Data on this phone will stay.'))) await logout(); }
   } catch (err) {
     el.disabled = false;
@@ -246,6 +253,40 @@ document.addEventListener('click', async e => {
     cloud.error = msg; toast(msg); render();
   }
 });
+/* ---------- ИИ-ассистенты (MCP, только чтение) ---------- */
+const MCP_URL = CLOUD_ON ? CLOUD.supabaseUrl.replace(/\/$/, '') + '/functions/v1/podhod-mcp' : '';
+cloud.grants = null; cloud.grantsLoading = false; cloud.grantsErr = '';
+async function loadGrants() {
+  if (!cloud.session || cloud.grantsLoading || !navigator.onLine) return;
+  cloud.grantsLoading = true;
+  try { const g = await sb('/auth/v1/user/oauth/grants'); cloud.grants = Array.isArray(g) ? g : []; cloud.grantsErr = ''; }
+  catch (e) { cloud.grants = []; cloud.grantsErr = e.status === 404 ? 'off' : (e.message || ''); }
+  cloud.grantsLoading = false;
+  if (ui.tab === 'settings') render();
+}
+function aiSection() {
+  if (!CLOUD_ON) return '';
+  let list = '';
+  if (!cloud.session) list = `<p class="muted small" style="margin:12px 0 0">${tr('Сначала войдите в облако выше — ассистент читает данные из облака.', 'Sign in to the cloud above first — the assistant reads your data from the cloud.')}</p>`;
+  else {
+    if (cloud.grants === null) { setTimeout(loadGrants, 0); list = `<p class="muted small" style="margin:12px 0 0">${tr('Загрузка…', 'Loading…')}</p>`; }
+    else if (cloud.grants.length) list = `<div class="eyebrow" style="margin-top:16px">${tr('Подключены', 'Connected')}</div>` + cloud.grants.map(g => `
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
+        <div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis">${esc(g.client?.name || tr('ИИ-ассистент', 'AI assistant'))}</b>
+        <span class="muted small">${g.granted_at ? tr('с ', 'since ') + new Date(g.granted_at).toLocaleDateString(LOC()) : ''}</span></div>
+        <button class="btn sm ghost" data-action="cloud-revoke" data-id="${esc(g.client?.id || '')}">${tr('Отключить', 'Revoke')}</button>
+      </div>`).join('');
+    else if (cloud.grantsErr === 'off') list = `<p class="muted small" style="margin:12px 0 0">${tr('Сервер ещё не настроен в Supabase (OAuth Server выключен).', 'Not set up in Supabase yet (OAuth Server is off).')}</p>`;
+    else list = `<p class="muted small" style="margin:12px 0 0">${tr('Пока ни один ассистент не подключён.', 'No assistants connected yet.')}</p>`;
+  }
+  return `<div class="sec">${tr('ИИ-ассистенты', 'AI assistants')}</div><div class="card">
+    <p class="muted small" style="margin:0 0 10px">${tr('Подключите «Подход» к ChatGPT или Claude как коннектор (MCP) — и спрашивайте про свои тренировки прямо в чате. Доступ только на чтение.', 'Connect Podhod to ChatGPT or Claude as a connector (MCP) and ask about your workouts right in the chat. Read-only access.')}</p>
+    <label class="field" style="margin:0"><span>${tr('Адрес сервера', 'Server URL')}</span><input class="input" readonly value="${esc(MCP_URL)}" style="font-size:13px" onfocus="this.select()"></label>
+    <div class="btn-row"><button class="btn sm" data-action="cloud-copy-mcp">${tr('Копировать адрес', 'Copy URL')}</button></div>
+    ${list}
+  </div>`;
+}
+
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'cloud-email') document.getElementById('cloud-pass')?.focus();

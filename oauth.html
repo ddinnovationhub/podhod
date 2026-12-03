@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Подход — доступ для ИИ-ассистента</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0B0B0D">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    html, body { height: auto; overflow: auto; }
+    .wrap { max-width: 460px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 28px) 16px calc(env(safe-area-inset-bottom) + 28px); }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .brand img { width: 44px; height: 44px; border-radius: 12px; }
+    .brand b { font-size: 20px; letter-spacing: -0.01em; }
+    h1 { font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 10px; }
+    .perm { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
+    .perm li { display: flex; gap: 10px; align-items: flex-start; }
+    .perm .ic { flex: none; width: 24px; text-align: center; }
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 14px; margin-top: 14px; }
+    .kv span:nth-child(odd) { color: var(--muted); }
+    .kv span:nth-child(even) { overflow-wrap: anywhere; }
+    .actions { display: grid; gap: 10px; margin-top: 18px; }
+    .err { margin: 0 0 14px; }
+    [hidden] { display: none !important; }
+  </style>
+  <script>
+    try {
+      var t = (JSON.parse(localStorage.getItem('podhod.v2')) || {}).settings || {};
+      if (t.theme === 'dark' || t.theme === 'light') document.documentElement.dataset.theme = t.theme;
+      document.documentElement.lang = t.lang || (/^ru/i.test(navigator.language) ? 'ru' : 'en');
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand"><img src="icons/icon-192.png" alt=""><b>Подход</b></div>
+
+    <div id="v-loading" class="card"><span class="muted" data-t="loading"></span></div>
+
+    <div id="v-error" class="card" hidden>
+      <h1 data-t="errTitle"></h1>
+      <p class="muted" id="err-text" style="margin:0"></p>
+    </div>
+
+    <div id="v-login" class="card" hidden>
+      <h1 data-t="loginTitle"></h1>
+      <p class="muted" data-t="loginText" style="margin:0 0 16px"></p>
+      <div class="note err" id="login-err" hidden></div>
+      <form id="login-form">
+        <label class="field"><span>Email</span><input class="input" id="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" required></label>
+        <label class="field"><span data-t="password"></span><input class="input" id="pass" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary block" id="login-btn" type="submit" data-t="signIn"></button>
+      </form>
+    </div>
+
+    <div id="v-consent" class="card" hidden>
+      <h1 id="c-title"></h1>
+      <p class="muted" data-t="consentText" style="margin:0"></p>
+      <ul class="perm">
+        <li><span class="ic">📖</span><span data-t="p1"></span></li>
+        <li><span class="ic">📈</span><span data-t="p2"></span></li>
+        <li><span class="ic">🔒</span><span data-t="p3"></span></li>
+        <li><span class="ic">🚫</span><span data-t="p4"></span></li>
+      </ul>
+      <div class="kv">
+        <span data-t="account"></span><span id="c-email"></span>
+        <span data-t="app"></span><span id="c-client"></span>
+        <span data-t="returnTo"></span><span id="c-redirect"></span>
+      </div>
+      <div class="note err" id="consent-err" hidden style="margin-top:14px"></div>
+      <div class="actions">
+        <button class="btn primary block xl" id="approve" data-t="approve"></button>
+        <button class="btn block ghost" id="deny" data-t="deny"></button>
+      </div>
+      <p class="muted small" data-t="revoke" style="margin:14px 0 0"></p>
+    </div>
+
+    <div id="v-done" class="card" hidden><h1 data-t="doneTitle"></h1><p class="muted" data-t="doneText" style="margin:0"></p></div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+  'use strict';
+  (function () {
+    var CFG = window.PODHOD_CONFIG || {};
+    var URL_ = (CFG.supabaseUrl || '').replace(/\/$/, ''), KEY = CFG.supabaseAnonKey;
+    var en = document.documentElement.lang !== 'ru';
+    var T = {
+      loading: ['Загрузка…', 'Loading…'],
+      errTitle: ['Не получилось', 'Something went wrong'],
+      loginTitle: ['Войдите в «Подход»', 'Sign in to Podhod'],
+      loginText: ['Чтобы подключить ИИ-ассистента к вашему дневнику, войдите тем же email и паролем, что и в приложении (Настройки → Облако).', 'To connect an AI assistant to your diary, sign in with the same email and password as in the app (Settings → Cloud).'],
+      password: ['Пароль', 'Password'],
+      signIn: ['Войти', 'Sign in'],
+      consentText: ['ИИ-ассистент просит доступ к вашему дневнику тренировок.', 'An AI assistant is asking for access to your training diary.'],
+      p1: ['Читать историю тренировок: упражнения, веса, повторы, заметки', 'Read your workout history: exercises, weights, reps, notes'],
+      p2: ['Читать программы, рекорды и профиль тренировок (цель, стаж, вес тела)', 'Read your programs, records and training profile (goal, experience, bodyweight)'],
+      p3: ['Только чтение: изменить или удалить данные он не сможет', 'Read-only: it cannot change or delete anything'],
+      p4: ['Ключ OpenAI и пароль ассистент не получит', 'It will not get your OpenAI key or your password'],
+      account: ['Аккаунт', 'Account'], app: ['Приложение', 'App'], returnTo: ['Вернёт в', 'Returns to'],
+      approve: ['Разрешить доступ', 'Allow access'], deny: ['Отклонить', 'Deny'],
+      revoke: ['Отключить доступ можно в любой момент: «Подход» → Настройки → ИИ-ассистенты.', 'You can revoke access any time: Podhod → Settings → AI assistants.'],
+      doneTitle: ['Готово', 'Done'], doneText: ['Возвращаем вас в ИИ-ассистента…', 'Taking you back to the AI assistant…'],
+      noId: ['Ссылка неполная: нет authorization_id. Начните подключение заново в ChatGPT или Claude.', 'The link is incomplete (no authorization_id). Start connecting again in ChatGPT or Claude.'],
+      badLogin: ['Неверный email или пароль', 'Wrong email or password'],
+      expired: ['Запрос на доступ устарел или уже использован. Начните подключение заново в ИИ-ассистенте.', 'This access request has expired or was already used. Start connecting again in the AI assistant.'],
+      net: ['Нет связи с сервером. Проверьте интернет и обновите страницу.', 'Cannot reach the server. Check your connection and reload the page.'],
+      wants: ['хочет читать ваш дневник', 'wants to read your diary'],
+      unknownApp: ['ИИ-ассистент', 'AI assistant'],
+    };
+    var t = function (k) { return T[k][en ? 1 : 0]; };
+    document.querySelectorAll('[data-t]').forEach(function (el) { el.textContent = t(el.dataset.t); });
+    document.title = en ? 'Podhod — AI assistant access' : 'Подход — доступ для ИИ-ассистента';
+    var $ = function (id) { return document.getElementById(id); };
+    function show(v) { ['loading', 'error', 'login', 'consent', 'done'].forEach(function (x) { $('v-' + x).hidden = x !== v; }); }
+    function fail(msg) { $('err-text').textContent = msg; show('error'); }
+
+    var params = new URLSearchParams(location.search);
+    var authId = params.get('authorization_id');
+    if (!authId) return fail(t('noId'));
+    if (!URL_ || !KEY) return fail('config.js');
+
+    async function api(path, opt) {
+      opt = opt || {};
+      var h = { apikey: KEY, 'Content-Type': 'application/json' };
+      if (opt.token) h.Authorization = 'Bearer ' + opt.token;
+      var res = await fetch(URL_ + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
+      var txt = await res.text(), j = null;
+      try { j = txt ? JSON.parse(txt) : null; } catch (e) {}
+      if (!res.ok) { var err = new Error((j && (j.msg || j.message || j.error_description || j.error)) || ('HTTP ' + res.status)); err.status = res.status; throw err; }
+      return j;
+    }
+
+    // Сессия: из приложения в этом же браузере (podhod.auth) или вход прямо здесь (только на эту страницу)
+    var session = null;
+    function readStored() { try { return JSON.parse(localStorage.getItem('podhod.auth')); } catch (e) { return null; } }
+    async function storedToken() {
+      var s = readStored();
+      if (!s || !s.access_token) return null;
+      if (Date.now() < s.expires_at - 60000) return s.access_token;
+      try {
+        var r = await api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh_token } });
+        // сохраняем в том же формате, что и приложение — иначе оно потеряет вход
+        var ns = { access_token: r.access_token, refresh_token: r.refresh_token, expires_at: Date.now() + (r.expires_in || 3600) * 1000, email: (r.user && r.user.email) || s.email, user_id: (r.user && r.user.id) || s.user_id };
+        localStorage.setItem('podhod.auth', JSON.stringify(ns));
+        return ns.access_token;
+      } catch (e) { return null; }
+    }
+
+    async function loadDetails() {
+      show('loading');
+      var d;
+      try { d = await api('/auth/v1/oauth/authorizations/' + encodeURIComponent(authId), { token: session }); }
+      catch (e) {
+        if (e.status === 401 || e.status === 403) { session = null; return show('login'); }
+        if (e.status === 404 || e.status === 400) return fail(t('expired'));
+        return fail(e.status ? e.message : t('net'));
+      }
+      if (d && d.redirect_url && !d.authorization_id) { show('done'); location.replace(d.redirect_url); return; }
+      var name = (d.client && d.client.name) || t('unknownApp');
+      $('c-title').textContent = name + ' ' + t('wants');
+      $('c-email').textContent = (d.user && d.user.email) || '';
+      $('c-client').textContent = name;
+      var host = d.redirect_uri || ''; try { host = new URL(d.redirect_uri).host; } catch (e) {}
+      $('c-redirect').textContent = host;
+      show('consent');
+    }
+
+    async function decide(action) {
+      $('approve').disabled = $('deny').disabled = true; $('consent-err').hidden = true;
+      try {
+        var r = await api('/auth/v1/oauth/authorizations/' + encodeURIComponent(authId) + '/consent', { method: 'POST', token: session, body: { action: action } });
+        show('done');
+        if (r && r.redirect_url) location.replace(r.redirect_url);
+      } catch (e) {
+        $('approve').disabled = $('deny').disabled = false;
+        $('consent-err').textContent = e.status === 404 || e.status === 400 ? t('expired') : (e.status ? e.message : t('net'));
+        $('consent-err').hidden = false;
+      }
+    }
+    $('approve').onclick = function () { decide('approve'); };
+    $('deny').onclick = function () { decide('deny'); };
+
+    $('login-form').onsubmit = async function (ev) {
+      ev.preventDefault();
+      var btn = $('login-btn'); btn.disabled = true; $('login-err').hidden = true;
+      try {
+        var r = await api('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: $('email').value.trim(), password: $('pass').value } });
+        session = r.access_token;
+        await loadDetails();
+      } catch (e) {
+        $('login-err').textContent = e.status === 400 ? t('badLogin') : (e.status ? e.message : t('net'));
+        $('login-err').hidden = false;
+      } finally { btn.disabled = false; }
+    };
+
+    (async function () {
+      try { session = await storedToken(); } catch (e) { session = null; }
+      if (!session) return show('login');
+      await loadDetails();
+    })();
+  })();
+  </script>
+</body>
+</html>

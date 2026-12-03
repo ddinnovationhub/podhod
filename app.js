@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -515,6 +515,7 @@ function viewSettings() {
   </div>
 
   ${typeof cloudSection === 'function' ? cloudSection() : ''}
+  ${typeof aiSection === 'function' ? aiSection() : ''}
 
   <div class="sec">${tr('ИИ-анализ (OpenAI)', 'AI analysis (OpenAI)')}</div>
   <div class="card">
