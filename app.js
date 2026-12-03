@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -227,7 +227,7 @@ function render() {
   if (focusId && lastTab === ui.tab) document.getElementById(focusId)?.focus({ preventScroll: true });
   lastTab = ui.tab;
   const car = document.getElementById('carousel');
-  if (car && ui.heroIdx) { const c = car.children[ui.heroIdx]; if (c) car.scrollLeft = c.offsetLeft - car.offsetLeft - 16; else ui.heroIdx = 0; }
+  if (car && ui.heroIdx) { const c = car.children[ui.heroIdx]; if (c) car.scrollLeft = c.offsetLeft - car.firstElementChild.offsetLeft; else ui.heroIdx = 0; }
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === ui.tab);
     t.classList.toggle('live', t.dataset.tab === 'today' && !!data.active);
@@ -747,7 +747,7 @@ function startWorkout(dayId) {
   };
   ui.heroIdx = 0;
   save(); ui.tab = 'today'; ui.modals = []; render(); keepAwake();
-  window.scrollTo(0, 0);
+  $('#main').scrollTo(0, 0);
 }
 function newItem(exId, plan) {
   const p = plan ? { sets: +plan.sets || 3, repMin: +plan.repMin || 8, repMax: +plan.repMax || +plan.repMin || 12, step: num(plan.step) || 2.5, rest: Math.round(num(plan.rest)) || null } : null;
@@ -963,7 +963,7 @@ document.addEventListener('click', e => {
   const top = ui.modals[ui.modals.length - 1];
 
   switch (action) {
-    case 'tab': ui.tab = el.dataset.tab; ui.modals = []; render(); window.scrollTo(0, 0); break;
+    case 'tab': ui.tab = el.dataset.tab; ui.modals = []; render(); $('#main').scrollTo(0, 0); break;
     case 'close': closeModal(); break;
     case 'goto-settings': ui.modals = []; ui.tab = 'settings'; render(); break;
 
@@ -996,7 +996,7 @@ document.addEventListener('click', e => {
       if (top.ctx === 'active') {
         if (!a.items.some(it => it.exId === id)) { const fromDay = dayById(a.dayId)?.items.find(x => x.exId === id); a.items.push(newItem(id, fromDay)); }
         save(); ui.modals = []; render();
-        setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 50);
+        setTimeout(() => { const m = $('#main'); m.scrollTo({ top: m.scrollHeight, behavior: 'smooth' }); }, 50);
       } else {
         const d = dayById(top.dayId);
         if (d && !d.items.some(it => it.exId === id)) d.items.push({ exId: id, sets: 3, repMin: 8, repMax: 12, step: 2.5 });
@@ -1117,6 +1117,10 @@ document.addEventListener('keydown', e => {
   if (t.dataset.k === 'w') t.parentElement.querySelector('[data-k="r"]').focus();
   else { t.blur(); t.parentElement.querySelector('.check').click(); }
 });
+// iOS: после закрытия клавиатуры вернуть окно на место
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!document.activeElement?.matches?.('input, textarea, select') && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+}, 60));
 document.addEventListener('focusin', e => { if (e.target.matches('.cell')) setTimeout(() => e.target.select?.(), 0); });
 
 // Карусель: какая карточка сейчас по центру → точки
