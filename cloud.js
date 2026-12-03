@@ -1,0 +1,260 @@
+'use strict';
+/* =========================================================
+   Облачная синхронизация через Supabase (без сторонних библиотек).
+   - Вход по одноразовому коду из письма (OTP).
+   - Все данные пользователя — один JSON-документ в таблице user_data.
+   - Ключ OpenAI в облако не отправляется.
+   - Без сети изменения копятся локально и отправляются позже.
+   ========================================================= */
+
+const CLOUD = window.PODHOD_CONFIG || {};
+const CLOUD_ON = !!(CLOUD.supabaseUrl && CLOUD.supabaseAnonKey);
+const AUTH_KEY = 'podhod.auth';
+const SYNC_KEY = 'podhod.sync';
+
+const cloud = {
+  session: readJSON(AUTH_KEY),           // { access_token, refresh_token, expires_at, email, user_id }
+  meta: readJSON(SYNC_KEY) || { syncedAt: null, dirty: false, lastOk: 0 },
+  status: 'idle',                         // idle | syncing | ok | offline | error
+  error: '',
+  pendingEmail: '',
+  busy: false,
+  timer: null,
+  applying: false,
+};
+
+function readJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+function writeJSON(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+const saveMeta = () => writeJSON(SYNC_KEY, cloud.meta);
+
+/* ---------- HTTP ---------- */
+async function sb(path, { method = 'GET', body, auth = true, headers = {} } = {}) {
+  const h = { apikey: CLOUD.supabaseAnonKey, 'Content-Type': 'application/json', ...headers };
+  if (auth) h.Authorization = 'Bearer ' + (await accessToken());
+  const res = await fetch(CLOUD.supabaseUrl.replace(/\/$/, '') + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const txt = await res.text();
+  let j = null; try { j = txt ? JSON.parse(txt) : null; } catch {}
+  if (!res.ok) {
+    const msg = j?.msg || j?.message || j?.error_description || j?.error || ('Ошибка ' + res.status);
+    const err = new Error(msg); err.status = res.status; throw err;
+  }
+  return j;
+}
+
+function setSession(s) {
+  cloud.session = s ? {
+    access_token: s.access_token, refresh_token: s.refresh_token,
+    expires_at: Date.now() + (s.expires_in || 3600) * 1000,
+    email: s.user?.email || cloud.session?.email, user_id: s.user?.id || cloud.session?.user_id,
+  } : null;
+  writeJSON(AUTH_KEY, cloud.session);
+}
+
+async function accessToken() {
+  const s = cloud.session;
+  if (!s) throw new Error('Не выполнен вход');
+  if (Date.now() < s.expires_at - 60000) return s.access_token;
+  try {
+    const r = await sb('/auth/v1/token?grant_type=refresh_token', { method: 'POST', auth: false, body: { refresh_token: s.refresh_token } });
+    setSession(r);
+    return cloud.session.access_token;
+  } catch (e) {
+    if (e.status && e.status < 500) { setSession(null); cloud.status = 'idle'; cloud.error = 'Сессия истекла — войдите снова'; render(); }
+    throw e;
+  }
+}
+
+/* ---------- Auth ---------- */
+async function sendCode(email) {
+  await sb('/auth/v1/otp', { method: 'POST', auth: false, body: { email, create_user: true } });
+  cloud.pendingEmail = email;
+}
+async function verifyCode(code) {
+  const r = await sb('/auth/v1/verify', { method: 'POST', auth: false, body: { type: 'email', email: cloud.pendingEmail, token: code } });
+  setSession(r);
+  cloud.pendingEmail = '';
+  cloud.meta = { syncedAt: null, dirty: true, lastOk: 0 }; saveMeta();
+  await syncNow(true);
+}
+async function logout() {
+  try { await sb('/auth/v1/logout', { method: 'POST' }); } catch {}
+  setSession(null); cloud.meta = { syncedAt: null, dirty: false, lastOk: 0 }; saveMeta();
+  cloud.status = 'idle'; render();
+}
+
+/* ---------- Data ---------- */
+function forCloud(d) {
+  const c = JSON.parse(JSON.stringify(d));
+  if (c.settings) c.settings.apiKey = '';
+  return c;
+}
+function isEmptyLocal(d) { return !d.workouts.length && !d.programs.length && !d.active; }
+
+// Объединение двух версий (локальная побеждает при совпадении id).
+// Упражнения с одинаковым названием считаются одним и тем же — ссылки переназначаются.
+function mergeData(local, remote) {
+  const norm = s => String(s).toLowerCase().replace(/ё/g, 'е').trim();
+  const remap = {};
+  const exByName = new Map(remote.exercises.map(e => [norm(e.name), e]));
+  for (const e of local.exercises) { const r = exByName.get(norm(e.name)); if (r && r.id !== e.id) remap[e.id] = r.id; }
+  const fix = id => remap[id] || id;
+  const L = JSON.parse(JSON.stringify(local));
+  L.exercises = L.exercises.filter(e => !remap[e.id]);
+  L.workouts.forEach(w => w.items.forEach(it => { it.exId = fix(it.exId); }));
+  L.programs.forEach(p => p.days.forEach(d => d.items.forEach(it => { it.exId = fix(it.exId); })));
+  if (L.active) L.active.items.forEach(it => { it.exId = fix(it.exId); });
+  const recs = {}; Object.entries(L.recs || {}).forEach(([k, v]) => { recs[fix(k)] = v; }); L.recs = recs;
+
+  const union = (a, b) => { const m = new Map(); b.forEach(x => m.set(x.id, x)); a.forEach(x => m.set(x.id, x)); return [...m.values()]; };
+  return {
+    ...remote, ...L,
+    exercises: union(L.exercises, remote.exercises),
+    workouts: union(L.workouts, remote.workouts).sort((x, y) => y.start - x.start),
+    programs: union(L.programs, remote.programs),
+    recs: { ...(remote.recs || {}), ...L.recs },
+    active: L.active || remote.active || null,
+    activeProgram: L.activeProgram || remote.activeProgram,
+    settings: { ...(remote.settings || {}), ...L.settings, apiKey: local.settings.apiKey },
+    review: L.review || remote.review || null,
+  };
+}
+
+function applyRemote(remoteData) {
+  const apiKey = data.settings.apiKey;
+  const f = fresh();
+  cloud.applying = true;
+  data = migrate(Object.assign(f, remoteData, { settings: Object.assign(f.settings, remoteData.settings, { apiKey }) }));
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+  cloud.applying = false;
+}
+
+async function fetchRemote() {
+  const rows = await sb(`/rest/v1/user_data?select=data,updated_at&user_id=eq.${cloud.session.user_id}`);
+  return rows && rows[0] ? rows[0] : null;
+}
+async function pushRemote() {
+  const rows = await sb('/rest/v1/user_data?on_conflict=user_id', {
+    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+    body: { user_id: cloud.session.user_id, data: forCloud(data) },
+  });
+  return rows?.[0]?.updated_at || new Date().toISOString();
+}
+
+/* ---------- Sync ---------- */
+async function syncNow(firstLogin = false) {
+  if (!CLOUD_ON || !cloud.session || cloud.busy) return;
+  if (!navigator.onLine) { cloud.status = 'offline'; renderCloudBadge(); return; }
+  cloud.busy = true; cloud.status = 'syncing'; renderCloudBadge();
+  try {
+    const remote = await fetchRemote();
+    let changedLocal = false;
+    if (remote && remote.updated_at !== cloud.meta.syncedAt) {
+      if (firstLogin && isEmptyLocal(data)) { applyRemote(remote.data); cloud.meta.dirty = false; }
+      else if (!cloud.meta.dirty) applyRemote(remote.data);
+      else { applyRemote(mergeData(data, remote.data)); cloud.meta.dirty = true; }
+      cloud.meta.syncedAt = remote.updated_at; changedLocal = true;
+    }
+    if (cloud.meta.dirty || !remote) {
+      cloud.meta.syncedAt = await pushRemote();
+      cloud.meta.dirty = false;
+    }
+    cloud.meta.lastOk = Date.now(); saveMeta();
+    cloud.status = 'ok'; cloud.error = '';
+    if (changedLocal) { render(); if (firstLogin) toast('Данные из облака загружены'); }
+    else if (firstLogin) toast('Данные сохранены в облако ☁️');
+  } catch (e) {
+    cloud.status = navigator.onLine ? 'error' : 'offline';
+    cloud.error = e.message || String(e);
+  } finally {
+    cloud.busy = false; renderCloudBadge();
+    if (cloud.meta.dirty && cloud.status === 'ok') schedulePush();
+  }
+}
+
+function schedulePush() {
+  clearTimeout(cloud.timer);
+  cloud.timer = setTimeout(syncNow, 2500);
+}
+
+// Вызывается из save() в app.js
+function cloudChanged() {
+  if (!CLOUD_ON || !cloud.session || cloud.applying) return;
+  cloud.meta.dirty = true; saveMeta();
+  schedulePush();
+}
+
+/* ---------- UI ---------- */
+function cloudStatusText() {
+  if (cloud.status === 'syncing') return 'Синхронизация…';
+  if (cloud.status === 'offline') return cloud.meta.dirty ? 'Нет сети — изменения отправятся позже' : 'Нет сети';
+  if (cloud.status === 'error') return 'Ошибка: ' + cloud.error;
+  if (cloud.meta.dirty) return 'Есть несохранённые изменения';
+  if (cloud.meta.lastOk) return 'Сохранено в облаке · ' + new Date(cloud.meta.lastOk).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return 'Подключено';
+}
+function renderCloudBadge() {
+  const el = document.getElementById('cloud-status');
+  if (el) { el.textContent = cloudStatusText(); el.dataset.state = cloud.status; }
+}
+
+function cloudSection() {
+  if (!CLOUD_ON) return '';
+  let body;
+  if (cloud.session) {
+    body = `<div style="display:flex;align-items:center;gap:12px">
+        <div style="font-size:28px">☁️</div>
+        <div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis">${esc(cloud.session.email || '')}</b>
+        <span class="muted small" id="cloud-status" data-state="${cloud.status}">${esc(cloudStatusText())}</span></div>
+      </div>
+      <div class="btn-row"><button class="btn sm" data-action="cloud-sync">Синхронизировать</button><button class="btn sm ghost" data-action="cloud-logout">Выйти</button></div>`;
+  } else if (cloud.pendingEmail) {
+    body = `<p class="muted small" style="margin:0 0 12px">Код отправлен на <b style="color:var(--text)">${esc(cloud.pendingEmail)}</b>. Проверьте почту (и папку «Спам»).</p>
+      <label class="field"><span>Код из письма</span><input class="input" id="cloud-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" style="font-size:22px;letter-spacing:.2em;text-align:center"></label>
+      <button class="btn primary block" data-action="cloud-verify">Войти</button>
+      <div class="btn-row"><button class="btn sm ghost" data-action="cloud-cancel">Другой email</button><button class="btn sm ghost" data-action="cloud-resend">Отправить ещё раз</button></div>`;
+  } else {
+    body = `<p class="muted small" style="margin:0 0 12px">Войдите, и все тренировки будут автоматически сохраняться в облако. Данные не пропадут при смене телефона и будут доступны на нескольких устройствах.</p>
+      ${cloud.error ? `<div class="note" style="margin-bottom:12px">${esc(cloud.error)}</div>` : ''}
+      <label class="field"><span>Email</span><input class="input" id="cloud-email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></label>
+      <button class="btn primary block" data-action="cloud-send">Получить код для входа</button>`;
+  }
+  return `<div class="sec">Облако</div><div class="card">${body}</div>`;
+}
+
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-action^="cloud-"]');
+  if (!el || cloud.busy) return;
+  const a = el.dataset.action;
+  try {
+    if (a === 'cloud-send' || a === 'cloud-resend') {
+      const email = a === 'cloud-resend' ? cloud.pendingEmail : document.getElementById('cloud-email').value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Введите корректный email'); return; }
+      el.disabled = true; await sendCode(email); cloud.error = ''; render(); toast('Код отправлен');
+      setTimeout(() => document.getElementById('cloud-code')?.focus(), 100);
+    } else if (a === 'cloud-verify') {
+      const code = document.getElementById('cloud-code').value.replace(/\s/g, '');
+      if (!/^\d{6,10}$/.test(code)) { toast('Введите код из письма'); return; }
+      el.disabled = true; await verifyCode(code); render();
+    } else if (a === 'cloud-cancel') { cloud.pendingEmail = ''; render(); }
+    else if (a === 'cloud-sync') { await syncNow(); render(); }
+    else if (a === 'cloud-logout') { if (confirm('Выйти из облака? Данные на этом телефоне останутся.')) await logout(); }
+  } catch (err) {
+    el.disabled = false;
+    const m = err.message || String(err);
+    toast(/expired|invalid/i.test(m) ? 'Неверный или устаревший код' : /rate limit|seconds/i.test(m) ? 'Слишком часто — подождите минуту' : m);
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'cloud-email') document.querySelector('[data-action=cloud-send]')?.click();
+  if (e.target.id === 'cloud-code') document.querySelector('[data-action=cloud-verify]')?.click();
+});
+
+window.addEventListener('online', () => syncNow());
+window.addEventListener('offline', () => { cloud.status = 'offline'; renderCloudBadge(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncNow();
+  else if (cloud.meta.dirty) { clearTimeout(cloud.timer); syncNow(); } // отправить при сворачивании
+});
+
+if (CLOUD_ON) { render(); syncNow(); }

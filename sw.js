@@ -1,6 +1,6 @@
 // Офлайн-кэш оболочки приложения. При изменении файлов увеличьте версию.
-const CACHE = 'podhod-v1.1.0';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest',
+const CACHE = 'podhod-v1.2.0';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './config.js', './cloud.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

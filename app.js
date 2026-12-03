@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -83,7 +83,10 @@ function migrate(d) {
   return d;
 }
 let data = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { toast('Не удалось сохранить — память заполнена'); } }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { toast('Не удалось сохранить — память заполнена'); }
+  if (typeof cloudChanged === 'function') cloudChanged();
+}
 
 const ui = { tab: 'today', modals: [], histFilter: 'all', models: null };
 
@@ -406,6 +409,8 @@ function viewSettings() {
   const models = ui.models || (s.model ? [s.model] : []);
   return `<header class="page-head"><h1>Настройки</h1></header>
 
+  ${typeof cloudSection === 'function' ? cloudSection() : ''}
+
   <div class="sec">ИИ-анализ (OpenAI)</div>
   <div class="card">
     <label class="field"><span>API-ключ</span><input class="input" type="password" id="s-key" value="${esc(s.apiKey)}" placeholder="sk-..." autocomplete="off" spellcheck="false"></label>
@@ -438,7 +443,7 @@ function viewSettings() {
 
   <div class="sec">Данные</div>
   <div class="card">
-    <p class="muted small" style="margin:0 0 12px">Все данные лежат только на этом телефоне. Время от времени делайте резервную копию.</p>
+    <p class="muted small" style="margin:0 0 12px">${typeof cloud !== 'undefined' && cloud.session ? 'Данные синхронизируются с облаком. Экспорт — на всякий случай.' : 'Данные лежат на этом телефоне. Войдите в облако выше или время от времени делайте резервную копию.'}</p>
     <div class="btn-row" style="margin-top:0"><button class="btn sm" data-action="export">Экспорт</button><button class="btn sm" data-action="import">Импорт</button></div>
     <div class="btn-row"><button class="btn sm danger ghost" data-action="reset">Удалить все данные</button></div>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -996,7 +1001,7 @@ document.addEventListener('click', e => {
     case 'install': if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(); }); } break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
-    case 'reset': if (confirm('Удалить ВСЕ данные: программу, историю, настройки? Это необратимо.') && confirm('Точно удалить?')) { localStorage.removeItem(KEY); data = fresh(); ui.modals = []; ui.tab = 'today'; save(); render(); } break;
+    case 'reset': if (confirm('Удалить ВСЕ данные с этого телефона: программу, историю, настройки? Копия в облаке (если вы входили) останется.') && confirm('Точно удалить?')) { if (typeof cloud !== 'undefined') { clearTimeout(cloud.timer); cloud.session = null; cloud.meta = { syncedAt: null, dirty: false, lastOk: 0 }; } ['podhod.auth', 'podhod.sync'].forEach(k => localStorage.removeItem(k)); localStorage.removeItem(KEY); data = fresh(); ui.modals = []; ui.tab = 'today'; save(); render(); } break;
   }
 });
 

@@ -1,0 +1,30 @@
+-- Подход: таблица для облачной синхронизации.
+-- Выполнить один раз: Supabase → SQL Editor → New query → вставить → Run.
+
+create table if not exists public.user_data (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  data       jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Каждый пользователь видит и меняет только свою строку
+alter table public.user_data enable row level security;
+
+drop policy if exists "user_data: read own"   on public.user_data;
+drop policy if exists "user_data: insert own" on public.user_data;
+drop policy if exists "user_data: update own" on public.user_data;
+
+create policy "user_data: read own"   on public.user_data for select to authenticated using (auth.uid() = user_id);
+create policy "user_data: insert own" on public.user_data for insert to authenticated with check (auth.uid() = user_id);
+create policy "user_data: update own" on public.user_data for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+grant select, insert, update on public.user_data to authenticated;
+revoke all on public.user_data from anon;
+
+-- Время изменения ставит сервер
+create or replace function public.user_data_touch() returns trigger
+language plpgsql as $$ begin new.updated_at := now(); return new; end $$;
+
+drop trigger if exists user_data_touch on public.user_data;
+create trigger user_data_touch before insert or update on public.user_data
+  for each row execute function public.user_data_touch();
