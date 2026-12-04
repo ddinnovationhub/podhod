@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '2.0.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -83,6 +83,8 @@ const fmtMin = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m >
 const fmtVol = kg => kg >= 1000 ? fmtNum(Math.round(kg / 100) / 10) + ' ' + tr('т', 't') : fmtNum(Math.round(kg)) + ' ' + tr('кг', 'kg');
 const fmtSet = s => s.w > 0 ? `${fmtNum(s.w)}×${s.r}` : `${s.r} ${tr('повт.', 'reps')}`;
 const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+// Вызов функции из features.js / onboarding.js, если файл уже загружен
+const ext = (fn, ...a) => typeof window[fn] === 'function' ? window[fn](...a) : '';
 
 /* ---------------- State ---------------- */
 function fresh() {
@@ -90,7 +92,7 @@ function fresh() {
     v: 2,
     exercises: LIB.map(([name, group]) => ({ id: uid(), name, group })),
     programs: [], activeProgram: null, workouts: [], recs: {}, active: null, review: null,
-    settings: { rest: 120, apiKey: '', model: '', goal: 'Сила и масса', level: '', bw: '', notes: '', theme: 'auto', lang: '', name: '', sound: true },
+    settings: { rest: 120, apiKey: '', model: '', goal: 'Сила и масса', level: '', bw: '', notes: '', theme: 'auto', lang: '', name: '', sound: true, haptics: true },
   };
 }
 function load() {
@@ -183,7 +185,7 @@ function exMetrics(it, w) {
 
 // Двойная прогрессия: базовая рекомендация без ИИ
 function ruleRec(exId, plan) {
-  const last = sessionsFor(exId)[0];
+  const all = sessionsFor(exId), last = all.find(x => !x.w.deload) || all[0]; // разгрузочные тренировки не база для прогрессии
   if (!last) return null;
   const sets = last.it.sets;
   const top = Math.max(...sets.map(s => s.w));
@@ -200,9 +202,9 @@ function ruleRec(exId, plan) {
 function getRec(exId, plan) {
   const last = sessionsFor(exId)[0];
   const ai = data.recs[exId];
-  if (ai && (!last || ai.at >= (last.w.end || last.w.start))) return { ...ai, src: 'ai' };
+  if (ai && (!last || ai.at >= (last.w.end || last.w.start))) return typeof deloadRec === 'function' ? deloadRec({ ...ai, src: 'ai' }, plan) : { ...ai, src: 'ai' };
   const r = ruleRec(exId, plan);
-  return r ? { ...r, src: 'rule' } : null;
+  return r ? (typeof deloadRec === 'function' ? deloadRec({ ...r, src: 'rule' }, plan) : { ...r, src: 'rule' }) : null;
 }
 
 function nextDay() {
@@ -222,7 +224,9 @@ function render() {
   // Не терять то, что пользователь печатает, при фоновой перерисовке
   const keep = {}, focusId = document.activeElement?.closest?.('#main') ? document.activeElement.id : null;
   if (lastTab === ui.tab) document.querySelectorAll('#main input[id], #main textarea[id]').forEach(i => { if (i.type !== 'file' && i.value) keep[i.id] = i.value; });
-  $('#main').innerHTML = views[ui.tab]();
+  const main = $('#main'), tabChanged = lastTab !== ui.tab;
+  main.innerHTML = views[ui.tab]();
+  if (tabChanged) { main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); clearTimeout(render.t); render.t = setTimeout(() => main.classList.remove('enter'), 700); }
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && !el.value) el.value = v; });
   if (focusId && lastTab === ui.tab) document.getElementById(focusId)?.focus({ preventScroll: true });
   lastTab = ui.tab;
@@ -265,6 +269,7 @@ function viewToday() {
         return `<li><span>${esc(exName(it.exId))}</span><span>${r ? fmtNum(r.w) + ' ' + tr('кг', 'kg') + ' · ' : ''}${planLabel(it)}</span></li>`;
       }).join('')}${d.items.length > 6 ? `<li class="muted">${tr(`ещё ${d.items.length - 6}…`, `${d.items.length - 6} more…`)}</li>` : ''}</ul>`
         : `<p class="muted" style="margin:14px 0 18px">${tr('В этом дне пока нет упражнений.', 'No exercises in this day yet.')} <button class="link" data-action="edit-day" data-id="${d.id}">${tr('Добавить', 'Add')}</button></p>`}
+      ${d.items.length ? `<button class="brief-link" data-action="brief" data-id="${d.id}">📋 ${tr('Брифинг: что делать сегодня', 'Briefing: what to do today')} ${ICON.chev}</button>` : ''}
       <button class="btn primary xl block" data-action="start" data-id="${d.id}">${ICON.play} ${tr('Начать', 'Start')}</button>
     </section>`;
     hero = `<div class="carousel ${order.length > 1 ? 'multi' : ''}" id="carousel">${order.map(card).join('')}</div>
@@ -282,6 +287,7 @@ function viewToday() {
   }
 
   return `<header class="page-head"><div><div class="eyebrow">${cap(fmtDate(Date.now()))}</div><h1>${hello}${data.settings.name?.trim() ? `,<br><span class="hello-name">${esc(data.settings.name.trim())}</span>` : ''}</h1></div></header>
+    ${ext('todayExtras')}
     ${hero}
     <div class="sec">${tr('Неделя', 'Week')}</div>
     <div class="week">${week.map(t => `<div class="${trained.has(t) ? 'on' : ''} ${t === t0 ? 'today' : ''}"><i></i><b>${fmtDate(t, { weekday: 'short' })}</b></div>`).join('')}</div>
@@ -356,6 +362,7 @@ function viewActive() {
     <section class="wprog" id="wprog">
       <div class="wprog-top"><b id="wprog-pct">${g.pct}%</b><div class="wprog-meta"><span id="wprog-sets"></span><span id="wprog-eta"></span></div></div>
       <div class="progress-bar"><i class="wprog-fill" style="width:${g.pct}%"></i></div>
+      ${a.items.length ? `<button class="brief-link" data-action="brief" data-src="active">📋 ${tr('Брифинг по упражнениям', 'Exercise briefing')}${ext('deloadOn') ? ` · <span class="chip-dl">${tr('разгрузка', 'deload')}</span>` : ''} ${ICON.chev}</button>` : ''}
     </section>
     ${a.items.length ? a.items.map(exCard).join('') : `<div class="empty"><div class="big">🏋️</div><h3>${tr('Пустая тренировка', 'Empty workout')}</h3>${tr('Добавьте первое упражнение', 'Add your first exercise')}</div>`}
     <div class="spacer"></div>
@@ -368,6 +375,8 @@ function exCard(it, i) {
   const last = sessionsFor(it.exId)[0];
   const rec = getRec(it.exId, it.plan);
   const prevSets = last ? last.it.sets : [];
+  const prevBest = Math.max(0, ...sessionsFor(it.exId).map(x => bestE1(x.it.sets)));
+  const pt = ext('plateauOf', it.exId);
   return `<section class="card ex">
     <div class="ex-head">
       <div class="grow">
@@ -375,16 +384,18 @@ function exCard(it, i) {
         <div class="chips ex-meta">
           ${it.plan ? `<span class="chip">${planLabel(it.plan)}</span>` : ''}
           ${it.plan?.rest ? `<span class="chip">⏱ ${fmtClock(it.plan.rest * 1000)}</span>` : ''}
-          ${rec ? `<span class="chip ${rec.src === 'ai' ? 'ai' : 'accent'}">${rec.src === 'ai' ? ICON.spark : ''}${tr('Цель', 'Target')} ${fmtNum(rec.w)} ${tr('кг', 'kg')} × ${rec.r}</span>` : `<span class="chip">${tr('Первый раз', 'First time')}</span>`}
+          ${rec ? `<span class="chip ${rec.deload ? 'dl' : rec.src === 'ai' ? 'ai' : 'accent'}">${rec.src === 'ai' && !rec.deload ? ICON.spark : ''}${tr('Цель', 'Target')} ${fmtNum(rec.w)} ${tr('кг', 'kg')} × ${rec.r ?? '—'}</span>` : `<span class="chip">${tr('Первый раз', 'First time')}</span>`}
+          ${pt ? `<span class="chip warn">${pt.regress ? tr('спад', 'decline') : tr('плато', 'plateau')}</span>` : ''}
         </div>
       </div>
       <button class="icon-btn" data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.x}</button>
     </div>
-    ${rec?.note ? `<div class="ex-note">${esc(rec.note)}</div>` : rec?.why && rec.src === 'rule' ? `<div class="ex-note">${esc(cap(rec.why))}</div>` : ''}
+    ${rec?.note ? `<div class="ex-note">${esc(rec.note)}</div>` : rec?.why && (rec.src === 'rule' || rec.deload) ? `<div class="ex-note">${esc(cap(rec.why))}</div>` : ''}
     <div class="set-row head"><span>#</span><span>${tr('Прошлый', 'Previous')}</span><span>${tr('кг', 'kg')}</span><span>${tr('Повт.', 'Reps')}</span><span></span></div>
     ${it.sets.map((s, j) => {
       const sg = suggest(i, j); const p = prevSets[j];
-      return `<div class="set-row ${s.done ? 'done' : ''}">
+      const isPr = s.done && prevBest > 0 && e1rm(num(s.w) || 0, num(s.r) || 0) > prevBest + 1e-9;
+      return `<div class="set-row ${s.done ? 'done' : ''}${isPr ? ' pr' : ''}${ui.pop === i + '-' + j ? ' pop' : ''}">
         <span class="n">${j + 1}</span>
         <span class="prev">${p ? fmtSet(p) : '—'}</span>
         <input class="cell" data-i="${i}" data-j="${j}" data-k="w" inputmode="decimal" autocomplete="off" placeholder="${Number.isFinite(sg.w) ? fmtNum(sg.w) : tr('кг', 'kg')}" value="${esc(s.w)}" aria-label="${tr('Вес, подход', 'Weight, set')} ${j + 1}">
@@ -449,6 +460,8 @@ function viewProgress() {
     .sort((a, b) => b.s[0].w.start - a.s[0].w.start);
   const rv = data.review;
   return `<header class="page-head"><div><div class="eyebrow">${tr('Динамика', 'Trends')}</div><h1>${tr('Прогресс', 'Progress')}</h1></div></header>
+    ${ext('progressExtras')}
+    <div class="sec">${tr('Обзор за 30 дней', '30-day review')}</div>
     ${rv?.status === 'done' ? reviewCard(rv) : rv?.status === 'loading' ? aiLoading(tr('Анализирую последние 30 дней…', 'Analyzing the last 30 days…')) : ''}
     ${rv?.status === 'error' ? `<div class="note" style="margin-bottom:10px">${tr('Ошибка ИИ:', 'AI error:')} ${esc(rv.error)}</div>` : ''}
     <button class="btn ai block" data-action="review" ${data.workouts.length < 2 || rv?.status === 'loading' ? 'disabled' : ''}>${ICON.spark} ${rv?.status === 'done' ? tr('Обновить обзор за 30 дней', 'Refresh 30-day review') : tr('ИИ-обзор за 30 дней', '30-day AI review')}</button>
@@ -458,8 +471,9 @@ function viewProgress() {
       const pts = s.slice(0, 12).reverse().map(x => bestE1(x.it.sets));
       const first = pts[0], lastV = pts[pts.length - 1];
       const d = pts.length > 1 && first ? Math.round((lastV / first - 1) * 100) : null;
+      const pt = ext('plateauOf', e.id);
       return `<button class="row" data-action="open-ex" data-id="${e.id}">
-        <div class="grow"><div class="title">${esc(nameOf(e))}</div><div class="sub">${s.length} ${pl(s.length, ['сессия', 'сессии', 'сессий'], ['session', 'sessions'])} · ${tr('1ПМ', '1RM')} ≈ ${fmtNum(Math.round(lastV))} ${tr('кг', 'kg')}</div></div>
+        <div class="grow"><div class="title">${esc(nameOf(e))}${pt ? ` <span class="chip warn mini">${pt.regress ? tr('спад', 'decline') : tr('плато', 'plateau')}</span>` : ''}</div><div class="sub">${s.length} ${pl(s.length, ['сессия', 'сессии', 'сессий'], ['session', 'sessions'])} · ${tr('1ПМ', '1RM')} ≈ ${fmtNum(Math.round(lastV))} ${tr('кг', 'kg')}</div></div>
         ${spark(pts)}
         <div class="right" style="min-width:48px"><b style="color:${d > 0 ? 'var(--ok)' : d < 0 ? 'var(--warn)' : 'var(--muted)'}">${d == null ? '—' : (d > 0 ? '+' : '') + d + '%'}</b></div>
       </button>`;
@@ -514,6 +528,7 @@ function viewSettings() {
     </div>
   </div>
 
+  ${ext('helpSection')}
   ${typeof cloudSection === 'function' ? cloudSection() : ''}
   ${typeof notifSection === 'function' ? notifSection() : ''}
   ${typeof aiSection === 'function' ? aiSection() : ''}
@@ -544,6 +559,9 @@ function viewSettings() {
       <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${soundOn() === v ? 'on' : ''}" data-action="set-sound" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
       <button class="btn block" style="margin-top:10px" data-action="test-sound">🔊 ${tr('Проверить звук', 'Test sound')}</button>
     </div>
+    <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Вибрация (тактильный отклик)', 'Haptic feedback')}</span>
+      <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${(s.haptics !== false) === v ? 'on' : ''}" data-action="set-haptics" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
+    </div>
   </div>
 
   <div class="sec">${tr('Установка', 'Install')}</div>
@@ -557,6 +575,7 @@ function viewSettings() {
   <div class="card">
     <p class="muted small" style="margin:0 0 12px">${typeof cloud !== 'undefined' && cloud.session ? tr('Данные синхронизируются с облаком. Экспорт — на всякий случай.', 'Data is synced with the cloud. Export is just in case.') : tr('Данные лежат на этом телефоне. Войдите в облако выше или время от времени делайте резервную копию.', 'Data is stored on this phone. Sign in to the cloud above or make a backup from time to time.')}</p>
     <div class="btn-row" style="margin-top:0"><button class="btn sm" data-action="export">${tr('Экспорт', 'Export')}</button><button class="btn sm" data-action="import">${tr('Импорт', 'Import')}</button></div>
+    <div class="btn-row"><button class="btn sm ai" data-action="ai-export">${ICON.spark} ${tr('Экспорт для ИИ-чата', 'Export for an AI chat')}</button></div>
     <div class="btn-row"><button class="btn sm danger ghost" data-action="reset">${tr('Удалить все данные', 'Delete all data')}</button></div>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
   </div>
@@ -695,7 +714,8 @@ const modalViews = {
     const verdictTxt = { progress: tr('Прогресс', 'Progress'), stable: tr('Стабильно', 'Stable'), regress: tr('Спад', 'Decline'), new: tr('Новое', 'New') };
     return {
       title: w.name, full: true,
-      body: `<div class="muted small" style="margin:-6px 0 12px">${cap(fmtDate(w.start, { weekday: 'long', day: 'numeric', month: 'long' }))}${w.feel ? ' · ' + FEEL[w.feel - 1] : ''}</div>
+      headBtn: `<button class="icon-btn" data-action="we-open" data-id="${w.id}" aria-label="${tr('Редактировать', 'Edit')}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`,
+      body: `<div class="muted small" style="margin:-6px 0 12px">${cap(fmtDate(w.start, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${new Date(w.start).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' })}${w.feel ? ' · ' + FEEL[w.feel - 1] : ''}${w.deload ? ' · ' + tr('разгрузка', 'deload') : ''}</div>
         <div class="kpis"><div><b>${fmtMin((w.end || w.start) - w.start).replace(' ' + tr('мин', 'min'), '′')}</b><span>${tr('время', 'time')}</span></div><div><b>${fmtVol(wVolume(w))}</b><span>${tr('тоннаж', 'volume')}</span></div><div><b>${wSets(w)}</b><span>${tr('подходов', 'sets')}</span></div><div><b>${w.items.filter(it => exMetrics(it, w).is_e1rm_record).length}</b><span>${tr('рекордов', 'PRs')}</span></div></div>
         ${aiBlock(w)}
         ${w.note ? `<div class="note" style="margin-top:12px">${esc(w.note)}</div>` : ''}
@@ -713,7 +733,7 @@ const modalViews = {
             ${ai?.next ? `<div class="chips" style="margin-top:8px"><span class="chip ai">${ICON.spark}${tr('В следующий раз:', 'Next time:')} ${fmtNum(ai.next.weight)} ${tr('кг', 'kg')} × ${esc(ai.next.reps)}${ai.next.sets ? ' · ' + esc(ai.next.sets) + ' ' + tr('подх.', 'sets') : ''}</span></div>` : ''}
           </div>`;
         }).join('')}
-        <div class="btn-row"><button class="btn" data-action="repeat" data-id="${w.id}">${tr('Повторить', 'Repeat')}</button><button class="btn danger" data-action="del-w" data-id="${w.id}">${tr('Удалить', 'Delete')}</button></div>`,
+        <div class="btn-row"><button class="btn" data-action="we-open" data-id="${w.id}">✏️ ${tr('Изменить', 'Edit')}</button><button class="btn" data-action="repeat" data-id="${w.id}">${tr('Повторить', 'Repeat')}</button><button class="btn danger" data-action="del-w" data-id="${w.id}">${tr('Удалить', 'Delete')}</button></div>`,
     };
   },
 };
@@ -729,6 +749,7 @@ function aiBlock(w) {
   if (ai.status === 'done') {
     const a = ai.result;
     return `<div class="ai-card">
+      ${ai.stale ? `<div class="note" style="margin-bottom:10px">${tr('Тренировка изменена после разбора — оценка может быть неточной.', 'The workout was edited after this review — it may be outdated.')} <button class="link" data-action="analyze" data-id="${w.id}">${tr('Пересчитать', 'Re-analyze')}</button></div>` : ''}
       <div class="ai-head">${ring(a.score)}<div><div class="ai-badge">${ICON.spark} ${tr('Оценка ИИ', 'AI rating')}</div><h3>${esc(a.headline)}</h3></div></div>
       <p>${esc(a.summary)}</p>
       ${a.wins?.length ? `<ul class="ai-list">${a.wins.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -759,7 +780,8 @@ function reviewCard(rv) {
 function pickList(q) {
   const ql = q.trim().toLowerCase();
   const m = ui.modals[ui.modals.length - 1];
-  const already = new Set(m?.ctx === 'active' ? data.active?.items.map(i => i.exId) : (dayById(m?.dayId)?.items || []).map(i => i.exId));
+  const wed = ui.modals.find(x => x.type === 'wedit');
+  const already = new Set(m?.ctx === 'active' ? data.active?.items.map(i => i.exId) : m?.ctx === 'wedit' ? (wed?.d.items || []).map(i => i.exId) : (dayById(m?.dayId)?.items || []).map(i => i.exId));
   const list = data.exercises.filter(e => !ql || matches(e.name, ql) || matches(nameOf(e), ql));
   const exact = data.exercises.some(e => norm(e.name) === norm(ql) || norm(nameOf(e)) === norm(ql));
   let html = '';
@@ -793,7 +815,8 @@ function startWorkout(dayId) {
 function newItem(exId, plan) {
   const p = plan ? { sets: +plan.sets || 3, repMin: +plan.repMin || 8, repMax: +plan.repMax || +plan.repMin || 12, step: num(plan.step) || 2.5, rest: Math.round(num(plan.rest)) || null } : null;
   const last = sessionsFor(exId)[0];
-  const n = p ? p.sets : last ? last.it.sets.length : 3;
+  let n = p ? p.sets : last ? last.it.sets.length : 3;
+  if (ext('deloadOn') && n > 1) n -= 1; // разгрузка: на подход меньше
   return { exId, plan: p, sets: Array.from({ length: n }, () => ({ w: '', r: '', done: false })) };
 }
 
@@ -806,12 +829,15 @@ function finishWorkout() {
   })).filter(it => it.sets.length);
   if (!items.length) { toast(tr('Нет выполненных подходов', 'No completed sets')); return; }
   const w = { id: a.id, dayId: a.dayId, name: a.name.trim() || tr('Тренировка', 'Workout'), start: a.start, end: Date.now(), feel: a.feel || null, note, items, ai: null };
+  if (ext('deloadOn')) w.deload = true;
   data.workouts.unshift(w);
   data.workouts.sort((x, y) => y.start - x.start);
   data.active = null; save(); releaseAwake();
   ui.modals = []; ui.tab = 'history'; render();
   openModal({ type: 'workout', id: w.id });
-  toast(tr('Тренировка сохранена 💪', 'Workout saved 💪'));
+  const prs = ext('prsIn', w) || [];
+  if (prs.length) { ext('celebrate'); ext('haptic', 'pr'); toast(tr(`Тренировка сохранена · рекордов: ${prs.length} 🏆`, `Workout saved · PRs: ${prs.length} 🏆`)); }
+  else { ext('haptic', 'success'); toast(tr('Тренировка сохранена 💪', 'Workout saved 💪')); }
   if (data.settings.apiKey) analyzeWorkout(w.id);
 }
 
@@ -849,7 +875,7 @@ function tick() {
   if (a && a.restEnd) {
     const left = a.restEnd - Date.now();
     if (left <= 0) {
-      if (restAlerted !== a.restEnd && left > -4000) { beep(); vibrate([200, 100, 200]); toast(tr('Отдых окончен — следующий подход', 'Rest is over — next set')); }
+      if (restAlerted !== a.restEnd && left > -4000) { beep(); if (navigator.vibrate) vibrate([200, 100, 200]); else ext('haptic', 'warn'); toast(tr('Отдых окончен — следующий подход', 'Rest is over — next set')); }
       restAlerted = a.restEnd; a.restEnd = 0; save(); bar.hidden = true;
     } else {
       bar.hidden = false;
@@ -878,7 +904,7 @@ async function openai(system, user) {
     body: JSON.stringify({
       model: model || DEFAULT_MODEL,
       response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(user) }],
+      messages: [{ role: 'system', content: aiLangHead() + system + aiLang() }, { role: 'user', content: JSON.stringify({ response_language: isEn() ? 'English' : 'Russian (русский)', ...user }) }],
     }),
   });
   if (!res.ok) {
@@ -894,7 +920,11 @@ async function openai(system, user) {
 }
 
 // Язык ответа ИИ следует языку приложения
-const aiLang = () => `\nОтвечай на языке: ${isEn() ? 'English' : 'русский'}. Все текстовые поля JSON — на этом языке.`;
+// Указание языка в начале и в конце системного промпта + поле response_language в данных
+const aiLangHead = () => isEn()
+  ? 'RESPONSE LANGUAGE: English. These instructions are written in Russian, but every text value in your JSON must be in English.\n\n'
+  : 'ЯЗЫК ОТВЕТА: русский. Все текстовые значения в JSON — только на русском языке, даже если часть входных данных на английском.\n\n';
+const aiLang = () => `\n\n${isEn() ? 'Reminder: write every text field in English. Keep exercise "name" values exactly as in the input.' : 'Напоминание: все текстовые поля — на русском. Значения "name" упражнений — точно как во входных данных.'}`;
 
 const profile = () => {
   const s = data.settings;
@@ -907,6 +937,7 @@ const SYS_WORKOUT = `Ты — опытный тренер по силовому 
 - Сравнивай с предыдущими сессиями этого же упражнения и с планом (подходы × диапазон повторов).
 - Прогрессия по умолчанию двойная: если все подходы выполнены на верхней границе диапазона — повышай вес на шаг (plan.step), иначе держи вес и добавляй повторы. Учитывай падение повторов от первого к последнему подходу и самочувствие.
 - Если у упражнения нет истории — verdict "new", рекомендация осторожная.
+- Если deload_week=true — это разгрузочная неделя (веса снижены намеренно): не считай это спадом, а next давай для обычной тренировки после разгрузки.
 - Пиши коротко, конкретно, без воды и общих фраз. Никаких медицинских диагнозов; при упоминании боли советуй снизить нагрузку и обратиться к специалисту.
 Верни строго JSON:
 {"score": целое 1-10, "headline": "вывод до 60 символов", "summary": "2-3 предложения", "wins": ["до 3 пунктов"], "watch": ["до 3 пунктов, на что обратить внимание"], "exercises": [{"name": "название точно как во входных данных", "verdict": "progress|stable|regress|new", "comment": "1 предложение", "next": {"weight": число_кг, "reps": целое, "sets": целое}}], "tip": "один главный совет на следующую тренировку"}`;
@@ -919,7 +950,7 @@ async function analyzeWorkout(id) {
     const payload = {
       profile: profile(),
       workout: {
-        date: new Date(w.start).toISOString().slice(0, 10), name: w.name,
+        date: new Date(w.start).toISOString().slice(0, 10), name: w.name, deload_week: !!w.deload,
         duration_min: Math.round((w.end - w.start) / 60000), feel_1_to_5: w.feel, note: w.note || null,
         total_volume_kg: Math.round(wVolume(w)),
         exercises: w.items.map(it => ({
@@ -929,7 +960,7 @@ async function analyzeWorkout(id) {
         })),
       },
     };
-    const r = await openai(SYS_WORKOUT + aiLang(), payload);
+    const r = await openai(SYS_WORKOUT, payload);
     const cur = data.workouts.find(x => x.id === id); if (!cur) return;
     cur.ai = { status: 'done', result: r, at: Date.now() };
     // Рекомендации ИИ → цели на следующую тренировку (только если это последняя сессия упражнения)
@@ -973,7 +1004,7 @@ async function runReview() {
     }),
     feel_avg: ws.filter(w => w.feel).length ? Math.round(ws.filter(w => w.feel).reduce((a, w) => a + w.feel, 0) / ws.filter(w => w.feel).length * 10) / 10 : null,
   };
-  try { data.review = { status: 'done', result: await openai(SYS_REVIEW + aiLang(), payload), at: Date.now() }; }
+  try { data.review = { status: 'done', result: await openai(SYS_REVIEW, payload), at: Date.now() }; }
   catch (e) { data.review = { status: 'error', error: e.message }; }
   save(); render();
 }
@@ -1028,9 +1059,15 @@ document.addEventListener('click', e => {
         if (s.r === '' && Number.isFinite(sg.r)) s.r = String(sg.r);
         if (!(num(s.r) > 0)) { toast(tr('Укажите количество повторов', 'Enter the number of reps')); return; }
         if (s.w === '') s.w = '0';
-        s.done = true; vibrate(15); startRest(it);
+        s.done = true; startRest(it);
+        const prevBest = Math.max(0, ...sessionsFor(it.exId).map(x => bestE1(x.it.sets)));
+        const cur = e1rm(num(s.w) || 0, num(s.r) || 0);
+        const before = Math.max(0, ...it.sets.filter((x, k) => k !== j && x.done).map(x => e1rm(num(x.w) || 0, num(x.r) || 0)));
+        if (prevBest > 0 && cur > prevBest + 1e-9 && cur > before) { ext('haptic', 'pr'); toast(tr('Новый рекорд! 🏆', 'New record! 🏆')); }
+        else if (typeof haptic === 'function') haptic('light'); else vibrate(15);
+        ui.pop = i + '-' + j;
       } else { s.done = false; }
-      save(); render(); break;
+      save(); render(); ui.pop = null; break;
     }
     case 'add-set': { const it = a.items[i]; it.sets.push({ w: '', r: '', done: false }); save(); render(); break; }
     case 'del-set': { const it = a.items[i]; if (it.sets.length > 1) it.sets.pop(); save(); render(); break; }
@@ -1048,6 +1085,10 @@ document.addEventListener('click', e => {
         if (!a.items.some(it => it.exId === id)) { const fromDay = dayById(a.dayId)?.items.find(x => x.exId === id); a.items.push(newItem(id, fromDay)); }
         save(); ui.modals = []; render();
         setTimeout(() => { const m = $('#main'); m.scrollTo({ top: m.scrollHeight, behavior: 'smooth' }); }, 50);
+      } else if (top.ctx === 'wedit') {
+        const ed = ui.modals.find(x => x.type === 'wedit');
+        if (ed && !ed.d.items.some(it => it.exId === id)) ed.d.items.push({ exId: id, plan: null, sets: [{ w: '', r: '' }] });
+        closeModal();
       } else {
         const d = dayById(top.dayId);
         if (d && !d.items.some(it => it.exId === id)) d.items.push({ exId: id, sets: 3, repMin: 8, repMax: 12, step: 2.5 });
@@ -1070,6 +1111,7 @@ document.addEventListener('click', e => {
       const p = ui.modals[ui.modals.length - 1];
       if (top.fromPicker && p?.type === 'picker') { el.dataset.id = ex.id; p.q = ''; /* добавить сразу */
         if (p.ctx === 'active') { a.items.push(newItem(ex.id)); ui.modals = []; }
+        else if (p.ctx === 'wedit') { ui.modals.find(x => x.type === 'wedit')?.d.items.push({ exId: ex.id, plan: null, sets: [{ w: '', r: '' }] }); ui.modals.pop(); }
         else { dayById(p.dayId)?.items.push({ exId: ex.id, sets: 3, repMin: 8, repMax: 12, step: 2.5 }); ui.modals.pop(); }
         save();
       }
