@@ -330,7 +330,7 @@ function briefBody(m) {
       const b = briefFor(it), ai = aiBy[exName(it.exId)];
       return `<div class="card brief-ex">
         <div class="br-top"><button class="ex-name" style="font-size:17px" data-action="open-ex" data-id="${it.exId}">${esc(exName(it.exId))}</button>${b.tag ? `<span class="br-tag ${b.tagCls}">${esc(b.tag)}</span>` : ''}</div>
-        ${b.rec ? `<div class="br-target"><b>${fmtNum(b.rec.w)} ${tr('кг', 'kg')} × ${b.rec.r ?? '—'}</b>${it.plan?.sets ? `<span class="muted"> · ${deloadOn() ? Math.max(1, it.plan.sets - 1) : it.plan.sets} ${pl(it.plan.sets, ['подход', 'подхода', 'подходов'], ['set', 'sets'])}</span>` : ''}</div>` : ''}
+        ${b.rec ? `<div class="br-target"><b>${fmtNum(b.rec.w)} ${tr('кг', 'kg')} × ${b.rec.r ?? '—'}</b>${loadOf(it.exId) && b.rec.w > 0 ? `<span class="muted small"> (${loadCol(loadOf(it.exId)).toLowerCase()}: ${fmtNum(toInput(loadOf(it.exId), b.rec.w))})</span>` : ''}${it.plan?.sets ? `<span class="muted"> · ${deloadOn() ? Math.max(1, it.plan.sets - 1) : it.plan.sets} ${pl(it.plan.sets, ['подход', 'подхода', 'подходов'], ['set', 'sets'])}</span>` : ''}</div>` : ''}
         ${b.text ? `<p class="small" style="margin:6px 0 0">${esc(b.text)}</p>` : ''}
         ${b.plTxt ? `<div class="br-warn">⚠️ ${esc(b.plTxt)}</div>` : ''}
         ${ai?.advice ? `<div class="ai-tip" style="margin-top:8px"><b>${tr('ИИ:', 'AI:')}</b> ${esc(ai.advice)}</div>` : ''}
@@ -374,7 +374,7 @@ function editDraft(w) {
   return {
     name: w.name, date: dIso(w.start), time: tIso(w.start), dur: String(Math.max(1, Math.round(((w.end || w.start) - w.start) / 60000))),
     feel: w.feel || null, note: w.note || '',
-    items: w.items.map(it => ({ exId: it.exId, plan: it.plan || null, sets: it.sets.map(s => ({ w: String(s.w), r: String(s.r) })) })),
+    items: w.items.map(it => { const L = loadOf(it.exId, it.load || null); return { exId: it.exId, plan: it.plan || null, load: it.load || null, sets: it.sets.map(s => ({ w: String(L && s.w > 0 ? toInput(L, s.w) : s.w), r: String(s.r) })) }; }),
   };
 }
 function wEditBody(m) {
@@ -391,7 +391,7 @@ function wEditBody(m) {
     ${d.items.map((it, i) => `<section class="card ex we-ex">
       <div class="ex-head"><div class="grow"><b class="ex-name" style="font-size:17px">${esc(exName(it.exId))}</b></div>
         <button class="icon-btn" data-action="we-del-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.trash}</button></div>
-      <div class="set-row head we-row"><span>#</span><span>${tr('кг', 'kg')}</span><span>${tr('Повт.', 'Reps')}</span><span></span></div>
+      <div class="set-row head we-row"><span>#</span><span>${loadCol(loadOf(it.exId, it.load || null))}</span><span>${tr('Повт.', 'Reps')}</span><span></span></div>
       ${it.sets.map((s, j) => `<div class="set-row we-row"><span class="n">${j + 1}</span>
         <input class="cell" data-wi="${i}" data-wj="${j}" data-wk="w" inputmode="decimal" autocomplete="off" value="${esc(s.w)}" placeholder="0" aria-label="${tr('Вес, подход', 'Weight, set')} ${j + 1}">
         <input class="cell" data-wi="${i}" data-wj="${j}" data-wk="r" inputmode="numeric" autocomplete="off" value="${esc(s.r)}" placeholder="—" aria-label="${tr('Повторы, подход', 'Reps, set')} ${j + 1}">
@@ -413,7 +413,12 @@ function saveEdit(m) {
   if (start > Date.now() + 3600e3) { toast(tr('Дата в будущем', 'The date is in the future')); return; }
   const dur = Math.round(num(d.dur));
   if (!(dur > 0 && dur <= 600)) { toast(tr('Длительность: от 1 до 600 минут', 'Duration: 1 to 600 minutes')); return; }
-  const items = d.items.map(it => ({ exId: it.exId, plan: it.plan, sets: it.sets.map(s => ({ w: Math.max(0, num(s.w) || 0), r: Math.max(0, Math.round(num(s.r) || 0)) })).filter(s => s.r > 0) })).filter(it => it.sets.length);
+  const items = d.items.map(it => {
+    const L = loadOf(it.exId, it.load || null);
+    const o = { exId: it.exId, plan: it.plan, sets: it.sets.map(s => ({ w: toTotal(L, Math.max(0, num(s.w) || 0)), r: Math.max(0, Math.round(num(s.r) || 0)) })).filter(s => s.r > 0) };
+    if (L) o.load = { ...it.load };
+    return o;
+  }).filter(it => it.sets.length);
   if (!items.length) { toast(tr('Нужен хотя бы один подход с повторами', 'At least one set with reps is required')); return; }
   const before = JSON.stringify({ s: w.start, f: w.feel, i: w.items.map(x => [x.exId, x.sets]) });
   const changedEx = new Set();
@@ -524,6 +529,39 @@ Object.assign(modalViews, {
   },
 });
 
+/* ---------------- Как вводить вес: штанга / гантели ---------------- */
+function loadBody(m) {
+  const e = exById(m.id); if (!e) return '';
+  const l = e.load || {}, k = l.kind || 'total', L = loadOf(e.id);
+  const bars = [20, 15, 10, 7];
+  const custom = k === 'bar' && !bars.includes(+l.bar);
+  const ex = L ? (L.kind === 'bar' ? (L.mult === 2 ? 20 : 40) : 20) : 60;
+  const unmigrated = data.workouts.filter(w => w.items.some(it => it.exId === e.id && !it.load)).length;
+  return `<p class="muted" style="margin:-4px 0 12px">${tr('Вы вводите то, что удобно, а тоннаж, 1ПМ, рекорды и ИИ считают общий вес.', 'Enter what is convenient; volume, 1RM, records and AI use the total weight.')}</p>
+    <div class="seg" style="margin-bottom:14px">${[['total', tr('Общий вес', 'Total')], ['bar', tr('Штанга', 'Barbell')], ['db', tr('Гантели', 'Dumbbells')]].map(([v, t]) => `<button class="${k === v ? 'on' : ''}" data-action="load-kind" data-v="${v}">${t}</button>`).join('')}</div>
+    ${k === 'bar' ? `<div class="field"><span>${tr('Вес грифа, кг', 'Bar weight, kg')}</span>
+        <div class="seg">${bars.map(b => `<button class="${+l.bar === b ? 'on' : ''}" data-action="load-bar" data-v="${b}">${b}</button>`).join('')}<button class="${custom ? 'on' : ''}" data-action="load-bar" data-v="custom">${tr('Свой', 'Other')}</button></div>
+        ${custom ? `<input class="input" id="load-bar-in" inputmode="decimal" value="${esc(l.bar)}" placeholder="${tr('например, 12,5', 'e.g. 12.5')}" style="margin-top:8px">` : ''}</div>
+      <div class="field"><span>${tr('Блины вводите', 'Enter plates')}</span>
+        <div class="seg">${[[true, tr('На одну сторону', 'Per side')], [false, tr('Сумму обеих сторон', 'Both sides total')]].map(([v, t]) => `<button class="${(l.side !== false) === v ? 'on' : ''}" data-action="load-side" data-v="${v}">${t}</button>`).join('')}</div></div>` : ''}
+    ${k === 'db' ? `<div class="field"><span>${tr('В упражнении', 'In this exercise')}</span>
+        <div class="seg">${[[true, tr('Две гантели (×2)', 'Two dumbbells (×2)')], [false, tr('Одна гантель', 'One dumbbell')]].map(([v, t]) => `<button class="${(l.pair !== false) === v ? 'on' : ''}" data-action="load-pair" data-v="${v}">${t}</button>`).join('')}</div>
+        <p class="muted small" style="margin:8px 4px 0">${tr('Вводите вес одной гантели.', 'Enter the weight of one dumbbell.')}</p></div>` : ''}
+    <div class="note" style="margin-bottom:12px">${L ? tr(`Пример: вводите <b>${ex}</b> → в расчётах <b>${fmtNum(toTotal(L, ex))} кг</b>.`, `Example: enter <b>${ex}</b> → counted as <b>${fmtNum(toTotal(L, ex))} kg</b>.`) : tr('Вводите полный вес снаряда, как раньше.', 'Enter the full weight, as before.')}
+      ${L ? `<br>${tr('«Шаг» в программе — прибавка общего веса', 'The program “step” is added to the total weight')}${L.kind === 'db' && L.mult === 2 ? tr(': для гантелей по +2 кг ставьте 4.', ': for +2 kg per dumbbell set 4.') : '.'}` : ''}</div>
+    ${L && unmigrated ? `<button class="btn block ghost" data-action="load-migrate">${tr(`Прошлые записи вносились без учёта этого? Пересчитать (${unmigrated})`, `Past entries ignored this? Convert them (${unmigrated})`)}</button>
+      <p class="muted small" style="margin:8px 4px 0">${tr('Только если раньше вы записывали вес блинов или одной гантели. Если записывали общий вес — не нажимайте.', 'Only if you previously logged plates or one dumbbell. If you logged the total — do not tap.')}</p>` : ''}
+    <div class="spacer"></div><button class="btn primary block" data-action="close">${tr('Готово', 'Done')}</button>`;
+}
+Object.assign(modalViews, {
+  load(m) { return { title: `${tr('Вес', 'Weight')}: ${exName(m.id)}`, body: loadBody(m) }; },
+});
+function setLoad(id, patch) {
+  const e = exById(id); if (!e) return;
+  if (patch === null) delete e.load; else e.load = { ...(e.load || {}), ...patch };
+  save(); render();
+}
+
 /* ---------------- Разметка для app.js ---------------- */
 function progressExtras() { return calendarCard() + weekCard() + recordsCard(); }
 function todayExtras() { return deloadCard(); }
@@ -551,11 +589,24 @@ document.addEventListener('click', e => {
     case 'ai-file': exportForAI(); break;
     case 'ai-prompt': copyText(aiPrompt(), tr('Запрос скопирован — вставьте его в чат', 'Prompt copied — paste it into the chat')); break;
     case 'ai-all': copyText(aiPrompt() + '\n\n' + aiExportText(), tr('Скопировано — вставьте в чат и отправьте', 'Copied — paste it into the chat and send')); break;
+    case 'load-open': openModal({ type: 'load', id: el.dataset.id }); break;
+    case 'load-kind': if (top?.type === 'load') { const v = el.dataset.v; setLoad(top.id, v === 'total' ? null : v === 'bar' ? { kind: 'bar', bar: exById(top.id)?.load?.bar ?? 20, side: exById(top.id)?.load?.side ?? true, pair: undefined } : { kind: 'db', pair: exById(top.id)?.load?.pair ?? true, bar: undefined, side: undefined }); haptic('light'); } break;
+    case 'load-bar': if (top?.type === 'load') { if (el.dataset.v === 'custom') { setLoad(top.id, { bar: '' }); setTimeout(() => $('#load-bar-in')?.focus(), 50); } else setLoad(top.id, { bar: +el.dataset.v }); } break;
+    case 'load-side': if (top?.type === 'load') setLoad(top.id, { side: el.dataset.v === 'true' }); break;
+    case 'load-pair': if (top?.type === 'load') setLoad(top.id, { pair: el.dataset.v === 'true' }); break;
+    case 'load-migrate': if (top?.type === 'load') {
+      const e = exById(top.id), L = loadOf(top.id); if (!L) break;
+      const its = data.workouts.flatMap(w => w.items.filter(it => it.exId === e.id && !it.load));
+      if (!confirm(tr(`Пересчитать ${its.length} старых записей «${exName(e.id)}» как ${loadLabel(L).toLowerCase()}? Например, ${fmtNum(its[0]?.sets[0]?.w ?? 0)} станет ${fmtNum(toTotal(L, its[0]?.sets[0]?.w ?? 0))} кг.`, `Convert ${its.length} past entries of “${exName(e.id)}” as ${loadLabel(L).toLowerCase()}? E.g. ${fmtNum(its[0]?.sets[0]?.w ?? 0)} becomes ${fmtNum(toTotal(L, its[0]?.sets[0]?.w ?? 0))} kg.`))) break;
+      its.forEach(it => { it.sets.forEach(x => { x.w = toTotal(L, x.w); }); it.load = { ...e.load }; });
+      delete data.recs[e.id]; save(); render(); toast(tr(`Пересчитано: ${its.length}`, `Converted: ${its.length}`));
+    } break;
     case 'set-haptics': data.settings.haptics = el.dataset.v === 'true'; save(); render(); haptic('medium'); break;
   }
 });
 document.addEventListener('input', e => {
   const t = e.target, top = ui.modals[ui.modals.length - 1];
+  if (t.id === 'load-bar-in' && top?.type === 'load') { const v = num(t.value); const ex = exById(top.id); if (ex?.load) { ex.load.bar = Number.isFinite(v) && v >= 0 ? v : ''; save(); } return; }
   if (top?.type !== 'wedit') return;
   if (t.dataset.we) top.d[t.dataset.we] = t.value;
   else if (t.dataset.wk) {
@@ -564,6 +615,7 @@ document.addEventListener('input', e => {
   }
 });
 
+document.addEventListener('change', e => { if (e.target.id === 'load-bar-in') renderModal(); });
 render();
 setTimeout(autoWeekly, 2500);
 window.addEventListener('online', () => setTimeout(autoWeekly, 1500));

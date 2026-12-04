@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.1.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -83,6 +83,24 @@ const fmtMin = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m >
 const fmtVol = kg => kg >= 1000 ? fmtNum(Math.round(kg / 100) / 10) + ' ' + tr('т', 't') : fmtNum(Math.round(kg)) + ' ' + tr('кг', 'kg');
 const fmtSet = s => s.w > 0 ? `${fmtNum(s.w)}×${s.r}` : `${s.r} ${tr('повт.', 'reps')}`;
 const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+// Как вводится вес упражнения (ex.load): общий (по умолчанию) · штанга: гриф + блины · гантели: одна ×2.
+// В данных всегда хранится ОБЩИЙ вес — тоннаж, 1ПМ, рекорды, ИИ считают по нему; пересчёт только при вводе и показе.
+function loadOf(exId, snap) {
+  const l = snap !== undefined ? snap : exById(exId)?.load;
+  if (!l || l.kind === 'bar' && !(+l.bar >= 0)) return null;
+  if (l.kind === 'bar') return { kind: 'bar', bar: +l.bar || 0, mult: l.side === false ? 1 : 2 };
+  if (l.kind === 'db') return { kind: 'db', bar: 0, mult: l.pair === false ? 1 : 2 };
+  return null;
+}
+const r2 = x => Math.round(x * 100) / 100;
+const toTotal = (L, v) => !L || !Number.isFinite(v) ? v : r2(L.bar + v * L.mult);
+const toInput = (L, t) => !L || !Number.isFinite(t) ? t : Math.max(0, r2((t - L.bar) / L.mult));
+const loadCol = L => !L ? tr('кг', 'kg') : L.kind === 'bar' ? (L.mult === 2 ? tr('Блины/ст.', 'Plates/side') : tr('Блины', 'Plates')) : L.mult === 2 ? tr('1 гантель', '1 dumbbell') : tr('Гантель', 'Dumbbell');
+function loadLabel(L) {
+  if (!L) return tr('Вес: общий', 'Weight: total');
+  if (L.kind === 'bar') return `${tr('Гриф', 'Bar')} ${fmtNum(L.bar)} · ${L.mult === 2 ? tr('блины на сторону', 'plates per side') : tr('блины всего', 'total plates')}`;
+  return L.mult === 2 ? tr('Гантели ×2', 'Dumbbells ×2') : tr('Одна гантель', 'One dumbbell');
+}
 // Вызов функции из features.js / onboarding.js, если файл уже загружен
 const ext = (fn, ...a) => typeof window[fn] === 'function' ? window[fn](...a) : '';
 
@@ -314,7 +332,7 @@ function suggest(i, j) {
   const rec = getRec(it.exId, it.plan);
   const last = sessionsFor(it.exId)[0];
   const lastSet = last?.it.sets[j] || last?.it.sets[last.it.sets.length - 1];
-  let w = rec ? rec.w : lastSet ? lastSet.w : NaN;
+  let w = toInput(loadOf(it.exId), rec ? rec.w : lastSet ? lastSet.w : NaN);
   for (let k = j - 1; k >= 0; k--) { const s = it.sets[k]; if (s.done && Number.isFinite(num(s.w))) { w = num(s.w); break; } }
   const r = rec ? rec.r : lastSet ? lastSet.r : it.plan ? it.plan.repMin : NaN;
   return { w, r };
@@ -377,6 +395,7 @@ function exCard(it, i) {
   const prevSets = last ? last.it.sets : [];
   const prevBest = Math.max(0, ...sessionsFor(it.exId).map(x => bestE1(x.it.sets)));
   const pt = ext('plateauOf', it.exId);
+  const L = loadOf(it.exId), tot = v => toTotal(L, num(v) || 0);
   return `<section class="card ex">
     <div class="ex-head">
       <div class="grow">
@@ -386,19 +405,20 @@ function exCard(it, i) {
           ${it.plan?.rest ? `<span class="chip">⏱ ${fmtClock(it.plan.rest * 1000)}</span>` : ''}
           ${rec ? `<span class="chip ${rec.deload ? 'dl' : rec.src === 'ai' ? 'ai' : 'accent'}">${rec.src === 'ai' && !rec.deload ? ICON.spark : ''}${tr('Цель', 'Target')} ${fmtNum(rec.w)} ${tr('кг', 'kg')} × ${rec.r ?? '—'}</span>` : `<span class="chip">${tr('Первый раз', 'First time')}</span>`}
           ${pt ? `<span class="chip warn">${pt.regress ? tr('спад', 'decline') : tr('плато', 'plateau')}</span>` : ''}
+          <button class="chip load${L ? ' on' : ''}" data-action="load-open" data-id="${it.exId}">${L?.kind === 'db' ? '🏋' : L ? '🏋️' : '⚖︎'} ${esc(loadLabel(L))}</button>
         </div>
       </div>
       <button class="icon-btn" data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.x}</button>
     </div>
     ${rec?.note ? `<div class="ex-note">${esc(rec.note)}</div>` : rec?.why && (rec.src === 'rule' || rec.deload) ? `<div class="ex-note">${esc(cap(rec.why))}</div>` : ''}
-    <div class="set-row head"><span>#</span><span>${tr('Прошлый', 'Previous')}</span><span>${tr('кг', 'kg')}</span><span>${tr('Повт.', 'Reps')}</span><span></span></div>
+    <div class="set-row head"><span>#</span><span>${tr('Прошлый', 'Previous')}</span><span>${loadCol(L)}</span><span>${tr('Повт.', 'Reps')}</span><span></span></div>
     ${it.sets.map((s, j) => {
       const sg = suggest(i, j); const p = prevSets[j];
-      const isPr = s.done && prevBest > 0 && e1rm(num(s.w) || 0, num(s.r) || 0) > prevBest + 1e-9;
+      const isPr = s.done && prevBest > 0 && e1rm(tot(s.w), num(s.r) || 0) > prevBest + 1e-9;
       return `<div class="set-row ${s.done ? 'done' : ''}${isPr ? ' pr' : ''}${ui.pop === i + '-' + j ? ' pop' : ''}">
         <span class="n">${j + 1}</span>
-        <span class="prev">${p ? fmtSet(p) : '—'}</span>
-        <input class="cell" data-i="${i}" data-j="${j}" data-k="w" inputmode="decimal" autocomplete="off" placeholder="${Number.isFinite(sg.w) ? fmtNum(sg.w) : tr('кг', 'kg')}" value="${esc(s.w)}" aria-label="${tr('Вес, подход', 'Weight, set')} ${j + 1}">
+        <span class="prev">${p ? (L && p.w > 0 ? `${fmtNum(toInput(L, p.w))}×${p.r}` : fmtSet(p)) : '—'}</span>
+        <span class="cellw${L ? ' has' : ''}"><input class="cell" data-i="${i}" data-j="${j}" data-k="w" inputmode="decimal" autocomplete="off" placeholder="${Number.isFinite(sg.w) ? fmtNum(sg.w) : tr('кг', 'kg')}" value="${esc(s.w)}" aria-label="${tr('Вес, подход', 'Weight, set')} ${j + 1}">${L ? `<small class="tot">${s.w !== '' ? '= ' + fmtNum(tot(s.w)) : Number.isFinite(sg.w) ? '= ' + fmtNum(toTotal(L, sg.w)) : ''}</small>` : ''}</span>
         <input class="cell" data-i="${i}" data-j="${j}" data-k="r" inputmode="numeric" autocomplete="off" placeholder="${Number.isFinite(sg.r) ? sg.r : '—'}" value="${esc(s.r)}" aria-label="${tr('Повторы, подход', 'Reps, set')} ${j + 1}">
         <button class="check" data-action="toggle-set" data-i="${i}" data-j="${j}" aria-label="${tr('Подход выполнен', 'Set done')}">${ICON.check}</button>
       </div>`;
@@ -644,6 +664,7 @@ const modalViews = {
       title: m.id ? tr('Упражнение', 'Exercise') : tr('Новое упражнение', 'New exercise'),
       body: `<label class="field"><span>${tr('Название', 'Name')}</span><input class="input" id="ef-name" value="${esc(shown)}" autocomplete="off"></label>
         <label class="field"><span>${tr('Группа мышц', 'Muscle group')}</span><select class="select" id="ef-group">${GROUPS.map(g => `<option ${g === e.group ? 'selected' : ''} value="${g}">${groupName(g)}</option>`).join('')}</select></label>
+        ${m.id ? `<div class="field"><span>${tr('Как вводить вес', 'How you enter weight')}</span><button class="btn block ghost" data-action="load-open" data-id="${m.id}">${esc(loadLabel(loadOf(m.id)))} ${ICON.chev}</button></div>` : ''}
         <button class="btn primary block" data-action="save-ex" data-id="${m.id || ''}">${tr('Сохранить', 'Save')}</button>
         ${m.id ? `<div class="spacer"></div><button class="btn block danger" data-action="delete-ex" data-id="${m.id}">${tr('Удалить упражнение', 'Delete exercise')}</button>` : ''}`,
     };
@@ -823,10 +844,12 @@ function newItem(exId, plan) {
 function finishWorkout() {
   const a = data.active;
   const note = $('#fin-note')?.value.trim() || '';
-  const items = a.items.map(it => ({
-    exId: it.exId, plan: it.plan,
-    sets: it.sets.filter(s => s.done).map(s => ({ w: Math.max(0, num(s.w) || 0), r: Math.max(0, Math.round(num(s.r) || 0)) })),
-  })).filter(it => it.sets.length);
+  const items = a.items.map(it => {
+    const L = loadOf(it.exId), ld = exById(it.exId)?.load;
+    const o = { exId: it.exId, plan: it.plan, sets: it.sets.filter(s => s.done).map(s => ({ w: Math.max(0, toTotal(L, Math.max(0, num(s.w) || 0))), r: Math.max(0, Math.round(num(s.r) || 0)) })) };
+    if (L) o.load = { ...ld }; // как вводили — чтобы правка истории показывала те же блины/гантели
+    return o;
+  }).filter(it => it.sets.length);
   if (!items.length) { toast(tr('Нет выполненных подходов', 'No completed sets')); return; }
   const w = { id: a.id, dayId: a.dayId, name: a.name.trim() || tr('Тренировка', 'Workout'), start: a.start, end: Date.now(), feel: a.feel || null, note, items, ai: null };
   if (ext('deloadOn')) w.deload = true;
@@ -1061,8 +1084,9 @@ document.addEventListener('click', e => {
         if (s.w === '') s.w = '0';
         s.done = true; startRest(it);
         const prevBest = Math.max(0, ...sessionsFor(it.exId).map(x => bestE1(x.it.sets)));
-        const cur = e1rm(num(s.w) || 0, num(s.r) || 0);
-        const before = Math.max(0, ...it.sets.filter((x, k) => k !== j && x.done).map(x => e1rm(num(x.w) || 0, num(x.r) || 0)));
+        const L = loadOf(it.exId);
+        const cur = e1rm(toTotal(L, num(s.w) || 0), num(s.r) || 0);
+        const before = Math.max(0, ...it.sets.filter((x, k) => k !== j && x.done).map(x => e1rm(toTotal(L, num(x.w) || 0), num(x.r) || 0)));
         if (prevBest > 0 && cur > prevBest + 1e-9 && cur > before) { ext('haptic', 'pr'); toast(tr('Новый рекорд! 🏆', 'New record! 🏆')); }
         else if (typeof haptic === 'function') haptic('light'); else vibrate(15);
         ui.pop = i + '-' + j;
@@ -1087,7 +1111,7 @@ document.addEventListener('click', e => {
         setTimeout(() => { const m = $('#main'); m.scrollTo({ top: m.scrollHeight, behavior: 'smooth' }); }, 50);
       } else if (top.ctx === 'wedit') {
         const ed = ui.modals.find(x => x.type === 'wedit');
-        if (ed && !ed.d.items.some(it => it.exId === id)) ed.d.items.push({ exId: id, plan: null, sets: [{ w: '', r: '' }] });
+        if (ed && !ed.d.items.some(it => it.exId === id)) ed.d.items.push({ exId: id, plan: null, load: exById(id)?.load || null, sets: [{ w: '', r: '' }] });
         closeModal();
       } else {
         const d = dayById(top.dayId);
@@ -1111,7 +1135,7 @@ document.addEventListener('click', e => {
       const p = ui.modals[ui.modals.length - 1];
       if (top.fromPicker && p?.type === 'picker') { el.dataset.id = ex.id; p.q = ''; /* добавить сразу */
         if (p.ctx === 'active') { a.items.push(newItem(ex.id)); ui.modals = []; }
-        else if (p.ctx === 'wedit') { ui.modals.find(x => x.type === 'wedit')?.d.items.push({ exId: ex.id, plan: null, sets: [{ w: '', r: '' }] }); ui.modals.pop(); }
+        else if (p.ctx === 'wedit') { ui.modals.find(x => x.type === 'wedit')?.d.items.push({ exId: ex.id, plan: null, load: null, sets: [{ w: '', r: '' }] }); ui.modals.pop(); }
         else { dayById(p.dayId)?.items.push({ exId: ex.id, sets: 3, repMin: 8, repMax: 12, step: 2.5 }); ui.modals.pop(); }
         save();
       }
@@ -1189,6 +1213,7 @@ document.addEventListener('input', e => {
   if (t.matches('.cell[data-k]') && !t.classList.contains('plan-in') && data.active) {
     const s = data.active.items[+t.dataset.i]?.sets[+t.dataset.j]; if (!s) return;
     s[t.dataset.k] = t.value.replace(',', '.').replace(/[^\d.]/g, ''); save();
+    const tt = t.parentElement.querySelector('.tot'); if (tt && t.dataset.k === 'w') { const L = loadOf(data.active.items[+t.dataset.i].exId); tt.textContent = s.w !== '' ? '= ' + fmtNum(toTotal(L, num(s.w) || 0)) : ''; }
   } else if (t.classList.contains('plan-in')) {
     const d = dayById(ui.modals[ui.modals.length - 1]?.id); if (!d) return;
     let v = num(t.value);
@@ -1213,8 +1238,8 @@ document.addEventListener('keydown', e => {
   const t = e.target;
   if (e.key !== 'Enter' || !t.matches('.cell[data-k]') || t.classList.contains('plan-in')) return;
   e.preventDefault();
-  if (t.dataset.k === 'w') t.parentElement.querySelector('[data-k="r"]').focus();
-  else { t.blur(); t.parentElement.querySelector('.check').click(); }
+  if (t.dataset.k === 'w') t.closest('.set-row').querySelector('[data-k="r"]').focus();
+  else { t.blur(); t.closest('.set-row').querySelector('.check').click(); }
 });
 // iOS: после закрытия клавиатуры вернуть окно на место
 document.addEventListener('focusout', () => setTimeout(() => {

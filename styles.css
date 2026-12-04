@@ -596,4 +596,10 @@ body.touring .tabbar { z-index: 10; }
 .onb-last { display: flex; gap: 10px; }
 .onb-last .btn { flex: 1; }
 .tour-spot { transition: width .3s ease, height .3s ease; }
+.cellw { position: relative; display: block; min-width: 0; }
+.cellw .cell { width: 100%; }
+.cellw.has .cell { padding-bottom: 12px; }
+.cellw .tot { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 10px; font-weight: 600; color: var(--muted); pointer-events: none; }
+.chip.load { border: 0; cursor: pointer; }
+.chip.load.on { background: var(--accent-soft); color: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }
