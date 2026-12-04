@@ -24,3 +24,11 @@ ChatGPT, Claude и другие MCP-клиенты могут читать дн�
 Настройка Supabase: Authentication → URL Configuration → Site URL = адрес приложения (без `/` в конце);
 Authentication → OAuth Server → включить, Authorization Path = `/oauth.html`, включить Dynamic client registration;
 Edge Functions → создать `podhod-mcp` из файла выше, в настройках функции выключить Verify JWT.
+
+## Push-уведомления
+
+- Клиент: `push.js` (раздел «Уведомления» в Настройках), обработчики `push`/`notificationclick` в `sw.js`.
+- Сервер: `supabase/functions/podhod-push/index.ts` — Web Push (VAPID + aes128gcm) без зависимостей; ключи VAPID создаются автоматически.
+- `supabase-push.sql` — таблицы `push_subs`, `push_timers`, `push_log`, `push_config` и задания pg_cron (отдых — каждые 10 с, напоминания — каждые 5 мин).
+- Типы: конец отдыха (экран заблокирован), напоминание по дням и времени, долгий перерыв, итоги недели.
+- В настройках функции `podhod-push` выключить Verify JWT.

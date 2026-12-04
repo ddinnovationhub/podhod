@@ -1,6 +1,6 @@
 // Офлайн-кэш оболочки приложения. При изменении файлов увеличьте версию.
-const CACHE = 'podhod-v1.8.0';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './config.js', './cloud.js', './manifest.webmanifest',
+const CACHE = 'podhod-v1.9.0';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './config.js', './cloud.js', './push.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -19,5 +19,21 @@ self.addEventListener('fetch', e => {
     const cached = await cache.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => null);
     return cached || (await net) || (e.request.mode === 'navigate' ? cache.match('./index.html') : Response.error());
+  }));
+});
+
+// Push-уведомления от сервера (podhod-push)
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Подход', {
+    body: d.body || '', tag: d.tag || undefined, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './' },
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if ('focus' in c) return c.focus();
+    return self.clients.openWindow(e.notification.data?.url || './');
   }));
 });
