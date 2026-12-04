@@ -39,7 +39,7 @@ const CORS: Record<string, string> = {
 };
 function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(body === null ? null : JSON.stringify(body), {
-    status, headers: { ...CORS, ...(body === null ? {} : { 'Content-Type': 'application/json' }), ...extra },
+    status, headers: { ...CORS, ...(body === null ? {} : { 'Content-Type': 'application/json; charset=utf-8' }), ...extra },
   });
 }
 const challenge = (err?: string) =>
