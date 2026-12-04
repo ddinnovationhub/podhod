@@ -518,7 +518,7 @@ Object.assign(modalViews, {
         <div class="btn-col">
           <button class="btn primary block" data-action="ai-file">⬇︎ ${tr('Скачать файл', 'Download file')}</button>
           <button class="btn block" data-action="ai-prompt">📋 ${tr('Скопировать запрос', 'Copy prompt')}</button>
-          <button class="btn block ghost" data-action="ai-all">${tr('Скопировать всё одним текстом (запрос + данные)', 'Copy everything as one text (prompt + data)')}</button>
+          <button class="btn block ghost" data-action="ai-all">${tr('Скопировать всё одним текстом', 'Copy all as one text')}</button>
         </div>
         <p class="muted small" style="margin:12px 4px 0">${tr('В выгрузку попадают тренировки за 90 дней, программа и профиль. Имя, email и ключи — нет.', 'The export includes 90 days of workouts, your program and profile. No name, email or keys.')}</p>` };
   },

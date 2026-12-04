@@ -43,8 +43,7 @@ function onbBody(m) {
       ${dots}
       <button class="btn primary block xl" data-action="onb-tour">${tr('Показать', 'Show me')}</button>
       <div class="spacer"></div>
-      <button class="btn ghost block" data-action="onb-done">${tr('Разберусь сам', 'I will figure it out')}</button>
-      ${nav('<span></span>')}`,
+      <div class="onb-last"><button class="btn ghost" data-action="onb-step" data-v="2">${tr('Назад', 'Back')}</button><button class="btn ghost" data-action="onb-done">${tr('Разберусь сам', 'Skip the tour')}</button></div>`,
   ];
   return pages[Math.min(k, ONB_STEPS - 1)]();
 }
@@ -134,6 +133,7 @@ function tourDom() {
 }
 function tourStart() {
   ui.modals = []; renderModal();
+  clearInterval(tour.timer); tour.timer = setInterval(tourPlace, 200); // догоняем прокрутку/анимации (iOS)
   tour.on = true; document.body.classList.add('touring'); tourDom();
   tourGo(0);
 }
@@ -141,7 +141,8 @@ function tourGo(i) {
   if (i >= TOUR.length) return tourEnd(true);
   const st = TOUR[i];
   if (st.tab && ui.tab !== st.tab) { ui.tab = st.tab; ui.modals = []; render(); }
-  const el = document.querySelector(st.sel);
+  // Только видимый на экране элемент (в карусели — карточка, которая сейчас по центру)
+  const el = [...document.querySelectorAll(st.sel)].find(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -2 && r.right <= innerWidth + 2; });
   if (!el) { if (st.optional || i < TOUR.length - 1) return tourGo(i + 1); return tourEnd(true); }
   tour.i = i; tour.el = el; tour.box = st.box ? el.closest(st.box) || el : el;
   // Прокрутить так, чтобы над целью осталось место для подсказки
@@ -175,7 +176,7 @@ function tourPlace() {
   tip.style.bottom = 'auto';
 }
 function tourEnd(done) {
-  tour.on = false; tour.el = tour.box = null; onbMark();
+  tour.on = false; tour.el = tour.box = null; onbMark(); clearInterval(tour.timer);
   document.body.classList.remove('touring');
   document.getElementById('tour')?.remove();
   ui.tab = 'today'; ui.modals = []; render(); $('#main').scrollTo(0, 0);
