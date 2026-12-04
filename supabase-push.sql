@@ -59,6 +59,10 @@ create table if not exists public.push_log (
 alter table public.push_log enable row level security;
 revoke all on public.push_log from anon, authenticated;
 
+-- Доступ для серверной функции (service_role). В новых проектах Supabase он не выдаётся автоматически.
+grant select, insert, update, delete on public.push_config, public.push_subs, public.push_timers, public.push_log to service_role;
+grant select on public.user_data to service_role;
+
 -- Вызов функции отправки. Для отдыха — только если есть наступившие таймеры (не тратим вызовы впустую).
 create or replace function public.podhod_push_kick(kind text) returns void
 language plpgsql security definer set search_path = public as $$
