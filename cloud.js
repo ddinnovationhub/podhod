@@ -164,7 +164,7 @@ async function syncKey() {
     }
     await sb('/rest/v1/user_secrets?on_conflict=user_id', {
       method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: { user_id: cloud.session.user_id, openai_key: local || null },
+      body: { user_id: cloud.session.user_id, openai_key: local || null, updated_at: new Date().toISOString() },
     });
     if (!keyAt()) setKeyAt(Date.now());
   } catch (e) {
