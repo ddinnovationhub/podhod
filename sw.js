@@ -1,5 +1,5 @@
 // Офлайн-кэш оболочки приложения. При изменении файлов увеличьте версию.
-const CACHE = 'podhod-v2.11.0';
+const CACHE = 'podhod-v2.11.1';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './config.js', './cloud.js', './push.js', './features.js', './exdb.js', './body.js', './musclemap.js', './focus.js', './gestures.js', './onboarding.js', './exdb/db.json', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 

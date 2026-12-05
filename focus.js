@@ -33,18 +33,33 @@ function focusList() {
 }
 
 /* ---------- Экран упражнения ---------- */
-function renderFocus() {
-  const root = document.getElementById('focus-root'); if (!root) return;
-  document.body.classList.toggle('focus-mode', !!(focusOn() && data.active && ui.tab === 'today'));
-  if (!fShown()) { root.innerHTML = ''; return; }
-  const a = data.active, i = fIndex(), it = a.items[i], ex = exById(it.exId);
-  const prevScroll = document.getElementById('f-scroll')?.scrollTop || 0;
+// Содержимое экрана упражнения i (и для текущего, и для «призрака» соседнего при свайпе)
+function fPaneHtml(i) {
+  const a = data.active, it = a.items[i], ex = exById(it.exId);
   const n = a.items.length, allDone = a.items.every(fDone), thisDone = fDone(it);
   const prev = i > 0 ? a.items[i - 1] : null, next = i < n - 1 ? a.items[i + 1] : null;
   // Подсказка про свайп: когда упражнение выполнено — к следующему невыполненному
   const todo = a.items.findIndex((x, k) => k !== i && !fDone(x));
   const hint = thisDone && !allDone && todo >= 0
     ? `<div class="f-hint" role="status">${todo > i ? `← ${tr('Смахните влево — дальше:', 'Swipe left — next:')}` : `→ ${tr('Смахните вправо — осталось:', 'Swipe right — left to do:')}`} <b>${esc(exName(a.items[todo].exId))}</b></div>` : '';
+  return `      <div class="f-hero">${ext('mmHero', ex, 'f:' + it.exId, { topBias: .34 })}
+        <button class="f-x" data-action="focus-close" aria-label="${tr('Показать список упражнений', 'Show exercise list')}">${ICON.x}</button>
+        ${prev ? `<button class="f-nav prev" data-action="focus-go" data-d="-1" aria-label="${tr('Предыдущее упражнение', 'Previous exercise')}">‹</button>` : ''}
+        ${next ? `<button class="f-nav next" data-action="focus-go" data-d="1" aria-label="${tr('Следующее упражнение', 'Next exercise')}">›</button>` : ''}
+        <div class="f-title"><h2>${esc(nameOf(ex))}</h2>${(m => m ? `<span>${esc(m)}</span>` : '')(ext('exMuscles', ex))}</div>
+      </div>
+      <div class="f-card">${exCard(it, i).replace(`data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.x}`, `data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.trash}`)}</div>
+      ${hint}
+      ${allDone ? `<div class="f-next"><button class="btn primary block xl" data-action="finish">${tr('Все подходы выполнены — завершить', 'All sets done — finish')}</button></div>` : ''}`;
+}
+function renderFocus() {
+  const root = document.getElementById('focus-root'); if (!root) return;
+  document.body.classList.toggle('focus-mode', !!(focusOn() && data.active && ui.tab === 'today'));
+  if (!fShown()) { root.innerHTML = ''; return; }
+  const a = data.active, i = fIndex(), it = a.items[i], ex = exById(it.exId);
+  const prevScroll = document.getElementById('f-scroll')?.scrollTop || 0;
+  const n = a.items.length, allDone = a.items.every(fDone), thisDone = fDone(it), next = i < n - 1 ? a.items[i + 1] : null;
+  const todo = a.items.findIndex((x, k) => k !== i && !fDone(x));
   root.innerHTML = `<div class="focus" id="focus" role="region" aria-label="${esc(nameOf(ex))}">
     <div class="f-bg"></div>
     <div class="f-head">
@@ -53,15 +68,7 @@ function renderFocus() {
       <div class="f-dots" role="tablist">${a.items.map((x, k) => `<button class="${k === i ? 'cur' : ''}${fDone(x) ? ' done' : ''}" data-action="focus-open" data-i="${k}" role="tab" aria-selected="${k === i}" aria-label="${esc(exName(x.exId))}"><i></i></button>`).join('')}</div>
     </div>
     <div class="f-scroll" id="f-scroll"><div class="f-pane" id="f-pane">
-      <div class="f-hero">${ext('mmHero', ex, 'f:' + it.exId, { topBias: .34 })}
-        <button class="f-x" data-action="focus-close" aria-label="${tr('Показать список упражнений', 'Show exercise list')}">${ICON.x}</button>
-        ${prev ? `<button class="f-nav prev" data-action="focus-go" data-d="-1" aria-label="${tr('Предыдущее упражнение', 'Previous exercise')}">‹</button>` : ''}
-        ${next ? `<button class="f-nav next" data-action="focus-go" data-d="1" aria-label="${tr('Следующее упражнение', 'Next exercise')}">›</button>` : ''}
-        <div class="f-title"><h2>${esc(nameOf(ex))}</h2>${(m => m ? `<span>${esc(m)}</span>` : '')(ext('exMuscles', ex))}</div>
-      </div>
-      <div class="f-card">${exCard(it, i).replace(`data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.x}`, `data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.trash}`)}</div>
-      ${hint}
-      ${allDone ? `<div class="f-next"><button class="btn primary block xl" data-action="finish">${tr('Все подходы выполнены — завершить', 'All sets done — finish')}</button></div>` : ''}
+${fPaneHtml(i)}
     </div></div>
   </div>`;
   const sc = document.getElementById('f-scroll'); if (sc) sc.scrollTop = prevScroll;
@@ -105,11 +112,32 @@ function focusOpen(i) {
 
 /* ---------- Свайп влево/вправо: соседнее упражнение ----------
    Шапка (номер, таймер, точки) стоит на месте; двигается только содержимое.
-   Переход мягкий: текущее уходит со сдвигом, мутнеет и растворяется, новое проявляется навстречу и фокусируется. */
+   Переход одновременный: текущее уходит со сдвигом и мутнеет, а соседнее уже проявляется под ним и фокусируется. */
 const F_OUT = 'cubic-bezier(.4,0,.6,1)', F_IN = 'cubic-bezier(.16,1,.3,1)';
 const fFade = x => Math.max(.35, 1 - Math.abs(x) / (window.innerWidth * .9));
 // Размытие уходящего упражнения: растёт с расстоянием жеста (до 10px)
 const fBlur = x => `blur(${Math.min(10, Math.abs(x) / window.innerWidth * 22).toFixed(1)}px)`;
+// «Призрак» соседнего упражнения: появляется одновременно с уходом текущего
+function fGhost(d) {
+  const sc = document.getElementById('f-scroll'), a = data.active, j = fIndex() + d;
+  if (!sc || !a || j < 0 || j >= a.items.length) return null;
+  let g = document.getElementById('f-ghost');
+  if (g && +g.dataset.d === d) return g;
+  g?.remove();
+  mmView['f:' + a.items[j].exId] = 'zoom'; // сразу крупный план, без отдельного «наезда»
+  g = document.createElement('div');
+  g.className = 'f-pane f-ghost'; g.id = 'f-ghost'; g.dataset.d = d; g.setAttribute('aria-hidden', 'true');
+  g.innerHTML = fPaneHtml(j).replace(/ id="[^"]*"/g, '');
+  g.style.top = sc.scrollTop + 'px';
+  sc.appendChild(g);
+  return g;
+}
+const fGhostAt = (g, x) => { // x — смещение текущего; прогресс 0…1
+  const d = +g.dataset.d, p = Math.min(1, Math.abs(x) / (window.innerWidth * .75));
+  g.style.transform = `translateX(${(d * window.innerWidth * .3 * (1 - p)).toFixed(1)}px)`;
+  g.style.opacity = (p * p * (3 - 2 * p)).toFixed(3);
+  g.style.filter = `blur(${(12 * (1 - p) ** 2).toFixed(1)}px)`; // входящее резкость набирает быстрее
+};
 function focusGo(d, fromX = 0) {
   const a = data.active, i = fIndex(), j = i + d;
   if (!a || j < 0 || j >= a.items.length) return false;
@@ -117,14 +145,19 @@ function focusGo(d, fromX = 0) {
   const swap = () => {
     ui.fIdx = j; renderFocus();
     const sc = document.getElementById('f-scroll'); if (sc) sc.scrollTop = 0;
-    const p2 = document.getElementById('f-pane'); if (!p2 || fReduced()) return;
-    p2.animate([{ transform: `translateX(${d * W * .28}px)`, opacity: 0, filter: 'blur(12px)' }, { transform: 'none', opacity: 1, filter: 'blur(0px)' }], { duration: 460, easing: F_IN });
   };
   ext('haptic', 'light');
   if (!pane || fReduced()) { swap(); return true; }
+  const g = fGhost(d);
+  const T = 380, E = 'cubic-bezier(.22,.8,.25,1)';
   pane.style.transition = 'none';
-  const an = pane.animate([{ transform: `translateX(${fromX}px)`, opacity: fFade(fromX), filter: fBlur(fromX) }, { transform: `translateX(${-d * W * .32}px)`, opacity: 0, filter: 'blur(10px)' }],
-    { duration: 210, easing: F_OUT, fill: 'forwards' });
+  const an = pane.animate([{ transform: `translateX(${fromX}px)`, opacity: fFade(fromX), filter: fBlur(fromX) }, { transform: `translateX(${-d * W * .35}px)`, opacity: 0, filter: 'blur(10px)' }],
+    { duration: T, easing: E, fill: 'forwards' });
+  if (g) {
+    g.style.transition = 'none';
+    g.animate([{ transform: g.style.transform || `translateX(${d * W * .3}px)`, opacity: g.style.opacity || 0, filter: g.style.filter || 'blur(12px)' }, { transform: 'none', opacity: 1, filter: 'blur(0px)' }],
+      { duration: T, easing: E, fill: 'forwards' });
+  }
   an.onfinish = swap;
   return true;
 }
@@ -156,6 +189,10 @@ function fNudgeMaybe(i, done, canGo, dir) {
     p.style.transform = k ? `translateX(${k}px)` : '';
     p.style.opacity = k ? fFade(k) : '';
     p.style.filter = k ? fBlur(k) : '';
+    // соседнее упражнение проявляется под пальцем одновременно
+    if (anim) { const g = document.getElementById('f-ghost'); if (g) { g.style.transition = `transform .45s ${F_IN}, opacity .3s ${F_IN}, filter .45s ${F_IN}`; fGhostAt(g, 0); setTimeout(() => { if (!hdrag) g.remove(); }, 460); } return; }
+    if (!nb(d)) { document.getElementById('f-ghost')?.remove(); return; }
+    const g = fGhost(d); if (g) { g.style.transition = 'none'; fGhostAt(g, x); }
   };
   const TH = () => Math.min(260, window.innerHeight * 0.25); // порог «защёлкивания» списка
   const set = (d, anim) => {
