@@ -8,7 +8,7 @@ const onbDone = () => { try { return !!localStorage.getItem(ONB_KEY); } catch { 
 const onbMark = () => { try { localStorage.setItem(ONB_KEY, String(Date.now())); } catch {} };
 
 /* ---------------- Приветствие (4 экрана) ---------------- */
-const ONB_STEPS = 4;
+const ONB_STEPS = 5;
 function onbBody(m) {
   const k = m.step || 0;
   if (m.pre) return onbPre(m);
@@ -34,18 +34,22 @@ function onbBody(m) {
       <p class="muted onb-p">${tr('Цель на каждый подход приложение подставит само — серым в полях. Перед тренировкой откройте «Брифинг»: там написано, где добавить вес, а где держать.', 'The app fills in the target for each set (grey in the fields). Before a workout open “Briefing” — it tells you where to add weight and where to hold.')}</p>
       <p class="muted onb-p">${tr('Ошиблись при вводе? Любую тренировку можно исправить в «Истории» → ✏️.', 'Made a typo? Any workout can be fixed in History → ✏️.')}</p>
       ${dots}${nav(`<button class="btn primary" data-action="onb-step" data-v="2">${tr('Далее', 'Next')}</button>`)}`,
+    () => `<div class="onb-hero">💪</div><h2 class="onb-h">${tr('Упражнения и жесты', 'Exercises and gestures')}</h2>
+      ${newsList()}
+      <p class="muted small onb-p">${tr('Подсказки с подсветкой появятся сами, когда вы впервые откроете каждую функцию.', 'Highlighted tips will appear the first time you open each feature.')}</p>
+      ${dots}${nav(`<button class="btn primary" data-action="onb-step" data-v="3">${tr('Далее', 'Next')}</button>`)}`,
     () => `<div class="onb-hero">🤖</div><h2 class="onb-h">${tr('Подключите ИИ — один из трёх способов', 'Connect AI — pick one of three ways')}</h2>
       <button class="onb-opt" data-action="aihelp" data-sec="key"><span class="n">1</span><div><b>${tr('Ключ OpenAI в приложении', 'OpenAI key in the app')}</b><br><span class="muted small">${tr('Разбор каждой тренировки, цели на следующий раз, обзор недели, брифинг — прямо здесь.', 'A review of every workout, next-time targets, weekly review and briefing — right here.')}</span></div>${ICON.chev}</button>
       <button class="onb-opt" data-action="aihelp" data-sec="mcp"><span class="n">2</span><div><b>${tr('ChatGPT или Claude (коннектор MCP)', 'ChatGPT or Claude (MCP connector)')}</b><br><span class="muted small">${tr('Спрашивайте про свои тренировки в своём чате. Нужен вход в облако.', 'Ask about your training in your own chat. Requires a cloud account.')}</span></div>${ICON.chev}</button>
       <button class="onb-opt" data-action="aihelp" data-sec="file"><span class="n">3</span><div><b>${tr('Нет ни того, ни другого? Файл', 'Neither? Use a file')}</b><br><span class="muted small">${tr('Выгрузите дневник в файл, прикрепите в любой ИИ-чат и попросите консультацию.', 'Export your diary to a file, attach it in any AI chat and ask for advice.')}</span></div>${ICON.chev}</button>
       <p class="muted small onb-p">${tr('Можно пропустить — без ИИ приложение тоже считает цели и прогресс. Инструкция всегда есть в Настройках.', 'You can skip this — the app calculates targets and progress without AI too. The guide is always in Settings.')}</p>
-      ${dots}${nav(`<button class="btn primary" data-action="onb-step" data-v="3">${tr('Далее', 'Next')}</button>`)}`,
+      ${dots}${nav(`<button class="btn primary" data-action="onb-step" data-v="4">${tr('Далее', 'Next')}</button>`)}`,
     () => `<div class="onb-hero">👆</div><h2 class="onb-h">${tr('Покажу, где что', 'Let me show you around')}</h2>
       <p class="muted onb-p">${tr('Короткий тур: мигающие стрелки укажут на главные кнопки. Займёт полминуты.', 'A short tour: blinking arrows will point at the main buttons. Takes half a minute.')}</p>
       ${dots}
       <button class="btn primary block xl" data-action="onb-tour">${tr('Показать', 'Show me')}</button>
       <div class="spacer"></div>
-      <div class="onb-last"><button class="btn ghost" data-action="onb-step" data-v="2">${tr('Назад', 'Back')}</button><button class="btn ghost" data-action="onb-done">${tr('Разберусь сам', 'Skip the tour')}</button></div>`,
+      <div class="onb-last"><button class="btn ghost" data-action="onb-step" data-v="3">${tr('Назад', 'Back')}</button><button class="btn ghost" data-action="onb-done">${tr('Разберусь сам', 'Skip the tour')}</button></div>`,
   ];
   return pages[Math.min(k, ONB_STEPS - 1)]();
 }
@@ -135,7 +139,7 @@ Object.assign(modalViews, {
 /* ---------------- Подсказки к функциям ----------------
    Один раз, в момент, когда человек впервые видит функцию: подсветка, стрелка
    и «палец», который показывает жест. «Пропустить» — больше не показывать подсказки.
-   Снова включить — Настройки → Помощь → «Что нового и подсказки». */
+   Снова включить — Настройки → Помощь → «Пройти обучение заново». */
 const TIPS_KEY = 'podhod.tips';
 const tipsGet = () => { try { return JSON.parse(localStorage.getItem(TIPS_KEY) || '{}'); } catch { return {}; } };
 const tipsPut = o => { try { localStorage.setItem(TIPS_KEY, JSON.stringify(o)); } catch {} };
@@ -200,15 +204,17 @@ new MutationObserver(() => { if (!tour.on) tipsCheck(); }).observe(document.body
 
 /* ---------------- Что нового (для тех, кто уже пользуется) ---------------- */
 const NEW_KEY = 'podhod.new', NEW_VER = '2.12';
-function whatsnewBody() {
-  return `<div class="onb-hero">✨</div><h2 class="onb-h">${tr('Что нового', 'What’s new')}</h2>
-    <ul class="onb-list">
+// Новые функции: и в «Что нового» (один раз для тех, кто уже пользуется), и в обучении
+const newsList = () => `<ul class="onb-list">
       <li><span>💪</span><div><b>${tr('База из 726 упражнений', '726-exercise database')}</b><br>${tr('Библиотека → «Все упражнения»: группы, поиск, «Добавить в мои»', 'Library → “All exercises”: groups, search, “Add to my exercises”')}</div></li>
       <li><span>🫀</span><div><b>${tr('Карта мышц и техника', 'Muscle map and technique')}</b><br>${tr('тап по упражнению — рабочие мышцы и пошаговое описание', 'tap an exercise — working muscles and step-by-step instructions')}</div></li>
       <li><span>👉</span><div><b>${tr('Тренировка жестами', 'Gesture workout')}</b><br>${tr('смахните вбок — следующее упражнение, вниз — список', 'swipe sideways — next exercise, down — the list')}</div></li>
       <li><span>👈</span><div><b>${tr('Удаление смахиванием', 'Swipe to delete')}</b><br>${tr('в «Моих упражнениях» смахните строку влево', 'in “My exercises” swipe a row left')}</div></li>
       <li><span>👇</span><div><b>${tr('Окна закрываются вниз', 'Sheets close downward')}</b><br>${tr('потяните любое окно вниз за верх', 'pull any sheet down by the top')}</div></li>
-    </ul>
+    </ul>`;
+function whatsnewBody() {
+  return `<div class="onb-hero">✨</div><h2 class="onb-h">${tr('Что нового', 'What’s new')}</h2>
+    ${newsList()}
     <p class="muted small onb-p">${tr('Подсказки с подсветкой появятся сами, когда вы впервые откроете каждую функцию.', 'Highlighted tips will appear the first time you open each feature.')}</p>
     <button class="btn primary block xl" data-action="new-try">${tr('Открыть библиотеку', 'Open the library')}</button>
     <div class="spacer"></div>
@@ -220,8 +226,7 @@ function helpSection() {
   return `<div class="sec">${tr('Помощь', 'Help')}</div><div class="card help-card">
     <button class="row" data-action="aihelp"><span class="h-ic">🤖</span><div class="grow"><div class="title">${tr('Как подключить ИИ', 'How to connect AI')}</div><div class="sub">${tr('Ключ OpenAI, ChatGPT/Claude или файл', 'OpenAI key, ChatGPT/Claude or a file')}</div></div>${ICON.chev}</button>
     <button class="row" data-action="ai-export"><span class="h-ic">📄</span><div class="grow"><div class="title">${tr('Экспорт для ИИ-чата', 'Export for an AI chat')}</div><div class="sub">${tr('Файл + готовый запрос', 'File + ready-made prompt')}</div></div>${ICON.chev}</button>
-    <button class="row" data-action="tips-again"><span class="h-ic">✨</span><div class="grow"><div class="title">${tr('Что нового и подсказки', 'What’s new and tips')}</div><div class="sub">${tr('Снова показать подсказки к функциям', 'Show feature tips again')}</div></div>${ICON.chev}</button>
-    <button class="row" data-action="onb-help"><span class="h-ic">🎓</span><div class="grow"><div class="title">${tr('Пройти обучение заново', 'Replay the tutorial')}</div><div class="sub">${tr('Знакомство и тур по кнопкам', 'Intro and a tour of the buttons')}</div></div>${ICON.chev}</button>
+    <button class="row" data-action="onb-help"><span class="h-ic">🎓</span><div class="grow"><div class="title">${tr('Пройти обучение заново', 'Replay the tutorial')}</div><div class="sub">${tr('Знакомство, тур и подсказки к функциям', 'Intro, a tour and feature tips')}</div></div>${ICON.chev}</button>
   </div>`;
 }
 
@@ -361,11 +366,10 @@ document.addEventListener('click', e => {
     case 'onb-skip': if (top?.type === 'onb') { if (typeof cloud !== 'undefined') cloud.error = ''; onbNextPre(top); renderModal(); } break;
     case 'onb-tour': tourStart(); break;
     case 'onb-done': onbMark(); ui.modals = []; render(); break;
-    case 'onb-help': onbMark(); ui.modals = []; openModal({ type: 'onb', step: 0 }); break;
+    case 'onb-help': onbMark(); tipsReset(); ui.modals = []; openModal({ type: 'onb', step: 0 }); break; // заново — и подсказки к функциям тоже
     case 'aihelp': openModal({ type: 'aihelp', sec: el.dataset.sec || (data.settings.apiKey ? '' : 'key') }); break;
     case 'aih-toggle': if (top?.type === 'aihelp') { top.sec = top.sec === el.dataset.sec ? '' : el.dataset.sec; renderModal(); } break;
     case 'onb-goto': gotoSettings(el.dataset.sel); break;
-    case 'tips-again': tipsReset(); openModal({ type: 'whatsnew' }); toast(tr('Подсказки снова включены', 'Tips are back on')); break;
     case 'new-try': ui.modals = []; ui.tab = 'program'; render(); openModal({ type: 'library' }); break;
   }
 });
