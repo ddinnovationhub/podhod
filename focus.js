@@ -105,9 +105,11 @@ function focusOpen(i) {
 
 /* ---------- Свайп влево/вправо: соседнее упражнение ----------
    Шапка (номер, таймер, точки) стоит на месте; двигается только содержимое.
-   Переход мягкий: текущее уходит со сдвигом и растворяется, новое проявляется навстречу. */
+   Переход мягкий: текущее уходит со сдвигом, мутнеет и растворяется, новое проявляется навстречу и фокусируется. */
 const F_OUT = 'cubic-bezier(.4,0,.6,1)', F_IN = 'cubic-bezier(.16,1,.3,1)';
 const fFade = x => Math.max(.35, 1 - Math.abs(x) / (window.innerWidth * .9));
+// Размытие уходящего упражнения: растёт с расстоянием жеста (до 10px)
+const fBlur = x => `blur(${Math.min(10, Math.abs(x) / window.innerWidth * 22).toFixed(1)}px)`;
 function focusGo(d, fromX = 0) {
   const a = data.active, i = fIndex(), j = i + d;
   if (!a || j < 0 || j >= a.items.length) return false;
@@ -116,12 +118,12 @@ function focusGo(d, fromX = 0) {
     ui.fIdx = j; renderFocus();
     const sc = document.getElementById('f-scroll'); if (sc) sc.scrollTop = 0;
     const p2 = document.getElementById('f-pane'); if (!p2 || fReduced()) return;
-    p2.animate([{ transform: `translateX(${d * W * .28}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: F_IN });
+    p2.animate([{ transform: `translateX(${d * W * .28}px)`, opacity: 0, filter: 'blur(12px)' }, { transform: 'none', opacity: 1, filter: 'blur(0px)' }], { duration: 460, easing: F_IN });
   };
   ext('haptic', 'light');
   if (!pane || fReduced()) { swap(); return true; }
   pane.style.transition = 'none';
-  const an = pane.animate([{ transform: `translateX(${fromX}px)`, opacity: fFade(fromX) }, { transform: `translateX(${-d * W * .32}px)`, opacity: 0 }],
+  const an = pane.animate([{ transform: `translateX(${fromX}px)`, opacity: fFade(fromX), filter: fBlur(fromX) }, { transform: `translateX(${-d * W * .32}px)`, opacity: 0, filter: 'blur(10px)' }],
     { duration: 210, easing: F_OUT, fill: 'forwards' });
   an.onfinish = swap;
   return true;
@@ -150,9 +152,10 @@ function fNudgeMaybe(i, done, canGo, dir) {
   const hset = (x, anim) => {
     const p = document.getElementById('f-pane'); if (!p) return;
     const d = x < 0 ? 1 : -1, k = nb(d) ? x : x / 4; // без соседа — тугая «резинка»
-    p.style.transition = anim ? `transform .45s ${F_IN}, opacity .45s ${F_IN}` : 'none';
+    p.style.transition = anim ? `transform .45s ${F_IN}, opacity .45s ${F_IN}, filter .45s ${F_IN}` : 'none';
     p.style.transform = k ? `translateX(${k}px)` : '';
     p.style.opacity = k ? fFade(k) : '';
+    p.style.filter = k ? fBlur(k) : '';
   };
   const TH = () => Math.min(260, window.innerHeight * 0.25); // порог «защёлкивания» списка
   const set = (d, anim) => {

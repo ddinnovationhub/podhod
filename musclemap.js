@@ -174,15 +174,20 @@ const mmView = {}; // ключ карты → 'full' | 'zoom' (что показ
 function mmZoomVars(ex, topBias = .5) {
   const z = mmZone(musclesOf(ex)[0]); if (!z) return null;
   const [X, Y, W, H] = MM_FULL;
-  const pad = 1.7, s = Math.min(3.4, Math.max(1.4, Math.min(W / (z.w * pad), H / (z.h * pad))));
-  const cx = (z.x + z.w / 2 - X) / W * 100, cy = (z.y + z.h / 2 - Y) / H * 100;
-  return { cx, cy, s, ty: topBias * 100 };
+  const pad = 1.7, s = Math.min(3, Math.max(1.4, Math.min(W / (z.w * pad), H / (z.h * pad))));
+  const cx = (z.x + z.w / 2 - X) / W, cy = (z.y + z.h / 2 - Y) / H;
+  return { cx, cy, s, ty: topBias };
+}
+/* Чёткость: картинка сразу свёрстана в размере крупного плана (SVG растрируется в полном разрешении),
+   а «весь рост» — это её уменьшение трансформацией. Растягивать растр не приходится — нет зерна. */
+function mmGeom(z) {
+  const f = v => (v * 100).toFixed(3) + '%';
+  return `left:${f(.5 - z.cx * z.s)};top:${f(z.ty - z.cy * z.s)};width:${f(z.s)};height:${f(z.s)};--zf:translate(${f(z.cx - .5 / z.s)},${f(z.cy - z.ty / z.s)}) scale(${(1 / z.s).toFixed(4)})`;
 }
 function mmHero(ex, key, { topBias = .5, cls = '' } = {}) {
   const z = mmZoomVars(ex, topBias), st = mmView[key];
-  const vars = z ? `--zx:${z.cx.toFixed(2)}%;--zy:${z.cy.toFixed(2)}%;--zs:${z.s.toFixed(3)};--zt:${z.ty}%` : '';
   return `<div class="mm-hero ${cls}${z && st === 'zoom' ? ' zoom now' : ''}" data-mmk="${esc(key)}" data-z="${z ? 1 : ''}">
-    <img class="mm-img" src="${exImg(ex)}" alt="${esc(exMuscles(ex))}" style="${vars}">
+    <img class="mm-img" src="${exImg(ex)}" alt="${esc(exMuscles(ex))}" style="${z ? mmGeom(z) : ''}">
     ${z ? `<button class="mm-toggle" data-action="mm-toggle" aria-label="${tr('Весь рост или крупный план', 'Full body or close-up')}">${st === 'zoom' ? tr('Всё тело', 'Full body') : tr('Крупно', 'Close-up')}</button>` : ''}
   </div>`;
 }

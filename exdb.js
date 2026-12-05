@@ -107,7 +107,39 @@ function exDescHtml(ex) {
 function exdbRefresh() {
   const pq = document.getElementById('pick-q'), lq = document.getElementById('lib-q');
   if (pq && document.getElementById('pick-list')) document.getElementById('pick-list').innerHTML = pickList(pq.value);
-  if (lq && document.getElementById('lib-list')) document.getElementById('lib-list').innerHTML = libList(lq.value);
+  if (lq && document.getElementById('lib-list')) {
+    const m = ui.modals[ui.modals.length - 1];
+    document.getElementById('lib-list').innerHTML = m?.tab === 'all' ? exdbAll(lq.value, m.g || '') : libList(lq.value);
+    exdbMore();
+  }
+}
+/* ---------- Библиотека → «Все упражнения»: вся база, группы, поиск ----------
+   Строки рисуются порциями по мере прокрутки — карты мышц строятся только для видимых. */
+let exdbAllList = [], exdbAllN = 0, exdbIO = null;
+const EXDB_CHUNK = 40;
+const exdbAllRow = (x, mine) => `<button class="row exdb-row" data-action="dbex-open" data-db="${x.i}"><img class="thumb" src="${exImg({ db: x.i }, true)}" alt="" loading="lazy"><div class="grow"><div class="title">${esc(exdbName(x))}</div><div class="sub">${esc(exdbSub(x))}</div></div>${mine.has(x.i) ? `<span class="mine-ic" title="${tr('В моих', 'In my exercises')}">${ICON.check}</span>` : ICON.chev}</button>`;
+function exdbAll(q, g) {
+  if (!EXDB) { exdbLoad().then(() => exdbRefresh()); return `<div class="muted small" style="margin:8px 4px">${tr('Загружаю базу…', 'Loading the database…')}</div>`; }
+  let list = q.trim() ? exSearch(q, 400) : EXDB.slice().sort((a, b) => exdbName(a).localeCompare(exdbName(b), lang()));
+  if (g) list = list.filter(x => x.g === g);
+  exdbAllList = list; exdbAllN = Math.min(EXDB_CHUNK, list.length);
+  if (!list.length) return `<div class="empty">${tr('Ничего не найдено', 'Nothing found')}</div>`;
+  const mine = new Set(data.exercises.map(e => e.db));
+  return `<div class="muted small lib-count">${list.length} ${pl(list.length, ['упражнение', 'упражнения', 'упражнений'], ['exercise', 'exercises'])}</div><div class="list" id="lib-all">${list.slice(0, exdbAllN).map(x => exdbAllRow(x, mine)).join('')}</div>${exdbAllN < list.length ? '<div class="lib-more" id="lib-more"></div>' : ''}`;
+}
+// Догружать следующую порцию, когда низ списка близко
+function exdbMore() {
+  exdbIO?.disconnect(); exdbIO = null;
+  const m = document.getElementById('lib-more'); if (!m) return;
+  exdbIO = new IntersectionObserver(es => {
+    if (!es.some(e => e.isIntersecting)) return;
+    const box = document.getElementById('lib-all'); if (!box) return exdbIO.disconnect();
+    const mine = new Set(data.exercises.map(e => e.db)), n = Math.min(exdbAllN + EXDB_CHUNK, exdbAllList.length);
+    box.insertAdjacentHTML('beforeend', exdbAllList.slice(exdbAllN, n).map(x => exdbAllRow(x, mine)).join(''));
+    exdbAllN = n;
+    if (n >= exdbAllList.length) { exdbIO.disconnect(); m.remove(); }
+  }, { root: m.closest('.sheet-body'), rootMargin: '600px 0px' });
+  exdbIO.observe(m);
 }
 // Создать упражнение пользователя из записи базы
 function exdbCreate(dbId) {

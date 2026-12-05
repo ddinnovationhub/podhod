@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.10.2';
+const APP_VERSION = '2.11.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -717,11 +717,32 @@ const modalViews = {
   },
 
   library(m) {
+    const tab = m.tab || 'mine', q = m.q || '';
     return {
       title: tr('Библиотека', 'Library'), full: true,
-      body: `<div class="search">${ICON.search}<input class="input" id="lib-q" type="search" placeholder="${tr('Поиск', 'Search')}" autocomplete="off"></div>
-        <div id="lib-list">${libList('')}</div>
-        <div class="spacer"></div><button class="btn block primary" data-action="new-ex">${ICON.plus} ${tr('Новое упражнение', 'New exercise')}</button>`,
+      body: `<div class="seg lib-tabs">${[['mine', 'Мои упражнения', 'My exercises'], ['all', 'Все упражнения', 'All exercises']].map(([v, ru, en]) => `<button class="${tab === v ? 'on' : ''}" data-action="lib-tab" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
+        <div class="search">${ICON.search}<input class="input" id="lib-q" type="search" placeholder="${tab === 'all' ? tr('Поиск по базе', 'Search the database') : tr('Поиск', 'Search')}" autocomplete="off" value="${esc(q)}"></div>
+        ${tab === 'all' ? `<div class="lib-groups" id="lib-g">${['', ...GROUPS].map(g => `<button class="chip-d${(m.g || '') === g ? ' on' : ''}" data-action="lib-group" data-v="${g}">${g ? groupName(g) : tr('Все', 'All')}</button>`).join('')}</div>` : ''}
+        <div id="lib-list">${tab === 'all' ? ext('exdbAll', q, m.g || '') : libList(q)}</div>
+        ${tab === 'mine' ? `${data.exercises.length ? `<div class="muted small lib-hint">${tr('Смахните упражнение влево, чтобы удалить его', 'Swipe an exercise left to delete it')}</div>` : ''}<div class="spacer"></div><button class="btn block primary" data-action="new-ex">${ICON.plus} ${tr('Новое упражнение', 'New exercise')}</button>` : ''}`,
+      after() { ext('exdbMore'); },
+    };
+  },
+
+  // Упражнение из общей базы: карта, техника, «Добавить в мои»
+  dbex(m) {
+    const x = typeof exdbGet === 'function' ? exdbGet(m.db) : null;
+    if (!x) return { title: tr('Упражнение', 'Exercise'), body: '' };
+    const e = { db: x.i, name: x.r, en: x.e, group: x.g }, mine = data.exercises.find(z => z.db === x.i);
+    return {
+      title: isEn() ? x.e : x.r, full: true,
+      body: `<div class="muted small" style="margin:-6px 0 12px">${esc(typeof exdbSub === 'function' ? exdbSub(x) : '')}</div>
+        <div class="f-hero ex-hero">${ext('mmHero', e, 'd:' + x.i)}<div class="f-title">${(p => p ? `<span>${tr('Основные:', 'Primary:')} ${esc(p)}</span>` : '')(ext('exMuscles', e, 0))}</div></div>
+        ${(s2 => s2 ? `<div class="ex-mus"><div><span>${tr('Помогают', 'Assisting')}</span>${esc(s2)}</div></div>` : '')(ext('exMuscles', e, 1))}
+        <div id="ex-desc">${ext('exDescHtml', e)}</div>
+        <div class="spacer"></div>
+        ${mine ? `<button class="btn block" data-action="open-ex" data-id="${mine.id}">${ICON.check} ${tr('Уже в моих — открыть', 'In my exercises — open')}</button>`
+          : `<button class="btn block primary" data-action="dbex-add" data-db="${x.i}">${ICON.plus} ${tr('Добавить в мои упражнения', 'Add to my exercises')}</button>`}`,
     };
   },
 
@@ -898,12 +919,27 @@ function pickList(q) {
   if (ql && !exact) html += `<button class="card tap" style="margin-top:12px" data-action="pick-new" data-name="${esc(q.trim())}"><b class="link">${ICON.plus.replace('<svg', '<svg style="display:inline;width:16px;height:16px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2.4"')} ${tr(`Создать «${esc(q.trim())}»`, `Create “${esc(q.trim())}”`)}</b></button>`;
   return html;
 }
+// Удалить упражнение пользователя. ask=false — спросить, только если оно есть в тренировках
+function deleteExercise(id, ask) {
+  const a = data.active;
+  const used = data.workouts.filter(w => w.items.some(it => it.exId === id)).length;
+  if ((ask || used) && !confirm(used ? tr(`Упражнение есть в ${used} ${pl(used, ['тренировке', 'тренировках', 'тренировках'], ['workout', 'workouts'])}. Удалить его вместе с этими записями?`, `This exercise is in ${used} ${pl(used, ['тренировке', 'тренировках', 'тренировках'], ['workout', 'workouts'])}. Delete it along with those records?`) : tr('Удалить упражнение?', 'Delete exercise?'))) return false;
+  data.exercises = data.exercises.filter(x => x.id !== id);
+  data.workouts.forEach(w => { w.items = w.items.filter(it => it.exId !== id); });
+  data.workouts = data.workouts.filter(w => w.items.length);
+  data.programs.forEach(p => p.days.forEach(d => { d.items = d.items.filter(it => it.exId !== id); }));
+  if (a) a.items = a.items.filter(it => it.exId !== id);
+  delete data.recs[id];
+  save(); return true;
+}
+// Строка «моего» упражнения: смахивание влево открывает «Удалить», длинное смахивание — удаляет
+const libRow = e => `<div class="swr" data-id="${e.id}"><button class="swr-del" data-action="lib-del" data-id="${e.id}" tabindex="-1">${ICON.trash}<span>${tr('Удалить', 'Delete')}</span></button><button class="row" data-action="open-ex" data-id="${e.id}">${thumb(e)}<div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${ICON.chev}</button></div>`;
 function libList(q) {
   const ql = q.trim().toLowerCase();
   const list = data.exercises.filter(e => !ql || matches(e.name, ql) || matches(nameOf(e), ql) || norm(groupName(e.group)).startsWith(norm(ql)));
   const byG = GROUPS.map(g => [g, list.filter(e => e.group === g)]).filter(([, l]) => l.length);
-  if (ql) return (byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => `<button class="row" data-action="open-ex" data-id="${e.id}">${thumb(e)}<div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${ICON.chev}</button>`).join('')}`).join('')}</div>` : '') + ext('exdbSection', q, 'lib');
-  return byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => `<button class="row" data-action="open-ex" data-id="${e.id}">${thumb(e)}<div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${ICON.chev}</button>`).join('')}`).join('')}</div>` : `<div class="empty">${tr('Ничего не найдено', 'Nothing found')}</div>`;
+  if (ql) return (byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => libRow(e)).join('')}`).join('')}</div>` : '') + ext('exdbSection', q, 'lib');
+  return byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => libRow(e)).join('')}`).join('')}</div>` : `<div class="empty">${tr('Ничего не найдено', 'Nothing found')}</div>`;
 }
 
 /* ---------------- Workout actions ---------------- */
@@ -1252,17 +1288,18 @@ document.addEventListener('click', e => {
       }
       render(); break;
     }
-    case 'delete-ex': {
-      const used = data.workouts.filter(w => w.items.some(it => it.exId === id)).length;
-      if (!confirm(used ? tr(`Упражнение есть в ${used} ${pl(used, ['тренировке', 'тренировках', 'тренировках'], ['workout', 'workouts'])}. Удалить его вместе с этими записями?`, `This exercise is in ${used} ${pl(used, ['тренировке', 'тренировках', 'тренировках'], ['workout', 'workouts'])}. Delete it along with those records?`) : tr('Удалить упражнение?', 'Delete exercise?'))) break;
-      data.exercises = data.exercises.filter(x => x.id !== id);
-      data.workouts.forEach(w => { w.items = w.items.filter(it => it.exId !== id); });
-      data.workouts = data.workouts.filter(w => w.items.length);
-      data.programs.forEach(p => p.days.forEach(d => { d.items = d.items.filter(it => it.exId !== id); }));
-      if (a) a.items = a.items.filter(it => it.exId !== id);
-      delete data.recs[id];
-      save(); ui.modals = ui.modals.filter(m => m.id !== id && m.type !== 'exForm'); render(); break;
+    case 'delete-ex': if (deleteExercise(id, true)) { ui.modals = ui.modals.filter(m => m.id !== id && m.type !== 'exForm'); render(); } break;
+    case 'lib-del': {
+      const row = el.closest('.swr');
+      if (!deleteExercise(id, false)) { if (row) ext('swrClose', row); break; }
+      ext('haptic', 'light'); toast(tr('Упражнение удалено', 'Exercise deleted'));
+      if (row && !matchMedia('(prefers-reduced-motion: reduce)').matches) { row.style.height = row.offsetHeight + 'px'; void row.offsetHeight; row.classList.add('gone'); setTimeout(render, 260); } else render();
+      break;
     }
+    case 'lib-tab': if (top) { top.tab = el.dataset.v; renderModal(); const b = $('.sheet-body'); if (b) b.scrollTop = 0; } break;
+    case 'lib-group': if (top) { top.g = el.dataset.v; document.querySelectorAll('#lib-g .chip-d').forEach(b => b.classList.toggle('on', b === el)); $('#lib-list').innerHTML = ext('exdbAll', top.q || '', top.g); ext('exdbMore'); } break;
+    case 'dbex-open': openModal({ type: 'dbex', db: el.dataset.db }); break;
+    case 'dbex-add': { const ex = ext('exdbCreate', el.dataset.db); if (!ex) break; ext('haptic', 'light'); toast(tr('Добавлено в мои упражнения', 'Added to my exercises')); renderModal(); break; }
     case 'open-ex': openModal({ type: 'exercise', id }); break;
     case 'add-to-active': if (a && !a.items.some(it => it.exId === id)) { a.items.push(newItem(id)); save(); ui.modals = []; ui.tab = 'today'; render(); toast(tr('Добавлено', 'Added')); } break;
 
@@ -1344,7 +1381,7 @@ document.addEventListener('input', e => {
   } else if (t.id === 'wname' && data.active) { data.active.name = t.value; save(); }
   else if (t.id === 'day-name') { const d = dayById(t.dataset.d); if (d) { d.name = t.value; save(); } }
   else if (t.id === 'pick-q') { ui.modals[ui.modals.length - 1].q = t.value; $('#pick-list').innerHTML = pickList(t.value); }
-  else if (t.id === 'lib-q') { $('#lib-list').innerHTML = libList(t.value); }
+  else if (t.id === 'lib-q') { const m = ui.modals[ui.modals.length - 1]; m.q = t.value; $('#lib-list').innerHTML = m.tab === 'all' ? ext('exdbAll', t.value, m.g || '') : libList(t.value); ext('exdbMore'); }
   else if (t.id === 'fin-note' && data.active) { data.active.note = t.value; save(); }
   else if (t.dataset.set) { data.settings[t.dataset.set] = t.value; save(); }
   else if (t.id === 's-key') { data.settings.apiKey = t.value.trim(); save(); ext('keyChanged'); }

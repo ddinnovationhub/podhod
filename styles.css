@@ -699,8 +699,9 @@ body.f-armed .f-grab i { background: var(--accent); }
 :root[data-theme="light"] .focus { --f-glow: #E6EBDD; }
 /* Большая карта мышц: весь рост → плавное приближение к рабочей зоне */
 .mm-hero { position: absolute; inset: 0; overflow: hidden; }
-.mm-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: var(--zx, 50%) var(--zy, 50%); transition: transform 1.1s cubic-bezier(.22,.8,.2,1); will-change: transform; }
-.mm-hero.zoom .mm-img { transform: translate(calc(50% - var(--zx)), calc(var(--zt) - var(--zy))) scale(var(--zs)); }
+.mm-img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.mm-hero[data-z="1"] .mm-img { right: auto; bottom: auto; transform-origin: 0 0; transform: var(--zf); transition: transform 1.1s cubic-bezier(.22,.8,.2,1); backface-visibility: hidden; }
+.mm-hero.zoom .mm-img { transform: none; }
 .mm-hero.now .mm-img { transition: none; }
 .mm-toggle { position: absolute; top: 12px; left: 12px; z-index: 2; height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--mm-title); background: var(--mm-x-bg); border: 1px solid var(--mm-x-line); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); }
 .mm-toggle:active { transform: scale(.95); }
@@ -724,4 +725,24 @@ body.f-armed .f-grab i { background: var(--accent); }
 .ex-desc h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .ex-desc ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; font-size: 14.5px; line-height: 1.45; color: var(--text); }
 .ex-desc li::marker { color: var(--accent-text); font-weight: 700; }
+/* Библиотека: вкладки, группы, смахивание строки */
+.lib-tabs { margin-bottom: 12px; }
+.lib-tabs button { flex: 1 1 0; min-width: 0; padding: 0 6px; font-size: clamp(13px, 4vw, 14px); }
+.lib-groups { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 0 16px; }
+.lib-groups::-webkit-scrollbar { display: none; }
+.lib-groups .chip-d { flex: none; padding: 0 12px; }
+.lib-count { margin: 0 4px 8px; }
+.lib-hint { text-align: center; margin-top: 10px; }
+.lib-more { height: 1px; }
+.row .mine-ic { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--accent); }
+.row .mine-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.swr { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); transition: height .26s ease, opacity .26s ease; }
+.swr:last-child { border-bottom: 0; }
+.swr > .row { position: relative; z-index: 1; border-bottom: 0; background: var(--surface); touch-action: pan-y; }
+.swr-del { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-right: 18px; background: var(--danger); color: #fff; font-size: 14px; font-weight: 700; }
+.swr-del svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.swr.armed .swr-del { justify-content: center; }
+.swr.gone { height: 0 !important; opacity: 0; border-bottom-width: 0; }
+.sheet-grip, .sheet-head { touch-action: none; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }
