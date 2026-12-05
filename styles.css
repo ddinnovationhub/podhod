@@ -749,4 +749,15 @@ body.f-armed .f-grab i { background: var(--accent); }
 .f-ghost { position: absolute; left: var(--gutter); right: var(--gutter); z-index: 0; pointer-events: none; opacity: 0; }
 body:has(#rest:not([hidden])) .f-scroll { padding-bottom: 110px; }
 
+/* Подсказки: «палец» показывает жест */
+.tour-hand { position: fixed; width: 34px; height: 34px; border-radius: 50%; display: none; pointer-events: none; z-index: 2;
+  background: rgba(255,255,255,.88); border: 2px solid var(--accent); box-shadow: 0 0 0 6px rgba(255,255,255,.18), 0 4px 14px rgba(0,0,0,.35); transition: left .3s ease, top .3s ease; }
+.tour-hand.swipe-left, .tour-hand.swipe-down, .tour-hand.tap { display: block; }
+.tour-hand.swipe-left { animation: handL 1.8s cubic-bezier(.45,0,.25,1) infinite; }
+.tour-hand.swipe-down { animation: handD 1.8s cubic-bezier(.45,0,.25,1) infinite; }
+.tour-hand.tap { animation: handT 1.4s ease-in-out infinite; }
+@keyframes handL { 0% { opacity: 0; translate: 50px 0; scale: 1.15; } 15% { opacity: 1; scale: 1; } 70% { opacity: 1; translate: -60px 0; } 85%, 100% { opacity: 0; translate: -70px 0; } }
+@keyframes handD { 0% { opacity: 0; translate: 0 -10px; scale: 1.15; } 15% { opacity: 1; scale: 1; } 70% { opacity: 1; translate: 0 70px; } 85%, 100% { opacity: 0; translate: 0 80px; } }
+@keyframes handT { 0%, 100% { opacity: .9; scale: 1; } 45% { opacity: 1; scale: .78; } 60% { scale: 1.05; } }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }

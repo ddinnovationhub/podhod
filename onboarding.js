@@ -21,6 +21,7 @@ function onbBody(m) {
         <li><span>📋</span><div><b>${tr('Программа', 'Program')}</b><br>${tr('упражнения, подходы, диапазон повторов', 'exercises, sets, rep ranges')}</div></li>
         <li><span>✅</span><div><b>${tr('Тренировка', 'Workout')}</b><br>${tr('отмечаете подходы — таймер отдыха запускается сам', 'check off sets — the rest timer starts by itself')}</div></li>
         <li><span>📈</span><div><b>${tr('Прогресс', 'Progress')}</b><br>${tr('рекорды, календарь, плато и подсказка разгрузки', 'records, calendar, plateaus and deload hints')}</div></li>
+        <li><span>💪</span><div><b>${tr('База упражнений', 'Exercise database')}</b><br>${tr('726 упражнений: поиск, карта мышц и техника', '726 exercises: search, muscle map and technique')}</div></li>
         <li><span>🤖</span><div><b>${tr('ИИ-тренер', 'AI coach')}</b><br>${tr('разбор тренировок и недели, брифинг перед занятием', 'workout and weekly reviews, pre-workout briefing')}</div></li>
       </ul>${dots}${nav(`<button class="btn primary" data-action="onb-step" data-v="1">${tr('Далее', 'Next')}</button>`)}`,
     () => `<div class="onb-hero">📈</div><h2 class="onb-h">${tr('Как растут веса', 'How weights go up')}</h2>
@@ -131,10 +132,95 @@ Object.assign(modalViews, {
   },
 });
 
+/* ---------------- Подсказки к функциям ----------------
+   Один раз, в момент, когда человек впервые видит функцию: подсветка, стрелка
+   и «палец», который показывает жест. «Пропустить» — больше не показывать подсказки.
+   Снова включить — Настройки → Помощь → «Что нового и подсказки». */
+const TIPS_KEY = 'podhod.tips';
+const tipsGet = () => { try { return JSON.parse(localStorage.getItem(TIPS_KEY) || '{}'); } catch { return {}; } };
+const tipsPut = o => { try { localStorage.setItem(TIPS_KEY, JSON.stringify(o)); } catch {} };
+const tipSeen = k => { const o = tipsGet(); o[k] = 1; tipsPut(o); };
+const tipsAllOff = () => { const o = tipsGet(); o.off = 1; tipsPut(o); };
+const tipsReset = () => tipsPut({});
+// в автотестах — только по ?tips=1
+const tipsOn = () => (!navigator.webdriver || /[?&]tips=1/.test(location.search)) && !tipsGet().off;
+const fItems = () => data.active?.items.length || 0;
+const TIPS = {
+  lib: [
+    { sel: '.lib-tabs', t: ['Мои и все упражнения', 'Mine and all exercises'], d: ['«Мои» — упражнения, которые вы используете. «Все» — база из 726 упражнений с картой мышц и техникой.', '“My exercises” are the ones you use. “All exercises” is a database of 726 with a muscle map and technique.'] },
+    { sel: '#lib-q', box: '.search', t: ['Поиск', 'Search'], d: ['По-русски или по-английски, можно начало слов: «жим накл», «тяга», «curl».', 'In English or Russian, word beginnings work: “incl press”, “row”, “curl”.'] },
+    { sel: '#lib-list .swr', demo: 'swipe-left', t: ['Удаление — смахиванием', 'Swipe to delete'], d: ['Смахните упражнение влево: короткий жест покажет «Удалить», длинный — удалит сразу. Если оно есть в тренировках, сначала спросим.', 'Swipe an exercise left: a short swipe shows “Delete”, a long one deletes right away. If it’s used in workouts, we’ll ask first.'] },
+    { sel: '.sheet-head', demo: 'swipe-down', t: ['Закрыть — смахнуть вниз', 'Swipe down to close'], d: ['Любое окно закрывается, если потянуть его вниз за верхнюю часть.', 'Any sheet closes when you pull it down by the top.'] },
+  ],
+  liball: [
+    { sel: '#lib-g', t: ['Группы мышц', 'Muscle groups'], d: ['Отфильтруйте базу по группе — поиск работает вместе с фильтром.', 'Filter the database by group — search works together with the filter.'] },
+    { sel: '#lib-all .row', demo: 'tap', t: ['Карточка упражнения', 'Exercise card'], d: ['Нажмите: карта мышц, пошаговая техника и кнопка «Добавить в мои». Галочка ✓ — упражнение уже у вас.', 'Tap for the muscle map, step-by-step technique and “Add to my exercises”. A ✓ means you already have it.'] },
+  ],
+  pick: [
+    { sel: '#pick-q', box: '.search', t: ['Добавить упражнение', 'Add an exercise'], d: ['Начните вводить название — покажем ваши упражнения и подходящие из базы на 726. Нет нужного — «Создать» в конце списка.', 'Start typing — we’ll show your exercises and matches from the 726-exercise database. Not there? “Create” at the end of the list.'] },
+  ],
+  ex: [
+    { sel: '.sheet .f-hero', t: ['Карта мышц', 'Muscle map'], d: ['Ярко — основные мышцы, бледнее — помогающие. Карта сама приближает рабочую зону; «Всё тело» — общий вид.', 'Bright — primary muscles, dimmer — assisting. The map zooms in on the working area; “Full body” shows everything.'] },
+    { sel: '#ex-desc .ex-desc', optional: true, t: ['Техника', 'Technique'], d: ['Пошаговое описание выполнения — есть для большинства упражнений из базы.', 'Step-by-step instructions — available for most exercises from the database.'] },
+  ],
+  focus: [
+    { sel: '#f-pane .f-hero', demo: 'swipe-left', if: () => fItems() > 1, t: ['Листайте упражнения', 'Swipe between exercises'], d: ['Смахните вбок — откроется следующее или предыдущее упражнение. Стрелки на карте делают то же.', 'Swipe sideways for the next or previous exercise. The arrows on the map do the same.'] },
+    { sel: '.f-dots', if: () => fItems() > 1, t: ['Вся тренировка', 'The whole workout'], d: ['Точки — упражнения по порядку: тап — переход, выполненные подсвечены.', 'Dots are your exercises in order: tap to jump, finished ones are highlighted.'] },
+    { sel: '#f-pane .set-row:not(.head)', t: ['Отметьте подход', 'Check off a set'], d: ['Серым подсказана цель. Введите вес и повторы и нажмите ✓ — запустится таймер отдыха.', 'The grey numbers are your target. Enter weight and reps and tap ✓ — the rest timer starts.'] },
+    { sel: '.f-head', demo: 'swipe-down', t: ['Список упражнений', 'Exercise list'], d: ['Потяните экран вниз — увидите всю тренировку списком. Тап по строке вернёт сюда.', 'Pull the screen down to see the whole workout as a list. Tap a row to come back.'] },
+  ],
+  rest: [
+    { sel: '#rest', demo: 'swipe-left', t: ['Отдых', 'Rest'], d: ['−15 / +15 — поправить время. Отдохнули раньше — «Дальше» или смахните плашку в сторону.', '−15 / +15 adjust the time. Ready early? Tap “Next” or swipe the bar away.'] },
+  ],
+};
+const tipVisible = sel => [...document.querySelectorAll(sel)].some(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -2 && r.right <= innerWidth + 2; });
+// Какая подсказка нужна сейчас (одна за раз)
+function tipsWhich() {
+  const seen = tipsGet(), top = ui.modals[ui.modals.length - 1], want = k => !seen[k] && tipVisible(TIPS[k].find(s => !s.if || s.if()).sel) && k;
+  if (top) {
+    if (top.type === 'library') return (top.tab === 'all' ? want('liball') : want('lib')) || null;
+    if (top.type === 'picker') return want('pick') || null;
+    if (top.type === 'exercise' || top.type === 'dbex') return want('ex') || null;
+    return null;
+  }
+  if (!document.getElementById('rest')?.hidden) return want('rest') || null;
+  if (document.getElementById('focus') && !document.body.classList.contains('f-pulling')) return want('focus') || null;
+  return null;
+}
+let tipsT = 0;
+function tipsCheck() {
+  if (tipsT || !tipsOn() || tour.on) return; // не откладываем бесконечно: DOM меняется постоянно (часы, таймер)
+  tipsT = setTimeout(() => {
+    tipsT = 0;
+    if (tour.on || !tipsOn() || document.activeElement?.matches('input, textarea')) return;
+    const k = tipsWhich(); if (k) tourStart(TIPS[k], k);
+  }, 900); // после анимаций открытия и «наезда» карты
+}
+new MutationObserver(() => { if (!tour.on) tipsCheck(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
+/* ---------------- Что нового (для тех, кто уже пользуется) ---------------- */
+const NEW_KEY = 'podhod.new', NEW_VER = '2.12';
+function whatsnewBody() {
+  return `<div class="onb-hero">✨</div><h2 class="onb-h">${tr('Что нового', 'What’s new')}</h2>
+    <ul class="onb-list">
+      <li><span>💪</span><div><b>${tr('База из 726 упражнений', '726-exercise database')}</b><br>${tr('Библиотека → «Все упражнения»: группы, поиск, «Добавить в мои»', 'Library → “All exercises”: groups, search, “Add to my exercises”')}</div></li>
+      <li><span>🫀</span><div><b>${tr('Карта мышц и техника', 'Muscle map and technique')}</b><br>${tr('тап по упражнению — рабочие мышцы и пошаговое описание', 'tap an exercise — working muscles and step-by-step instructions')}</div></li>
+      <li><span>👉</span><div><b>${tr('Тренировка жестами', 'Gesture workout')}</b><br>${tr('смахните вбок — следующее упражнение, вниз — список', 'swipe sideways — next exercise, down — the list')}</div></li>
+      <li><span>👈</span><div><b>${tr('Удаление смахиванием', 'Swipe to delete')}</b><br>${tr('в «Моих упражнениях» смахните строку влево', 'in “My exercises” swipe a row left')}</div></li>
+      <li><span>👇</span><div><b>${tr('Окна закрываются вниз', 'Sheets close downward')}</b><br>${tr('потяните любое окно вниз за верх', 'pull any sheet down by the top')}</div></li>
+    </ul>
+    <p class="muted small onb-p">${tr('Подсказки с подсветкой появятся сами, когда вы впервые откроете каждую функцию.', 'Highlighted tips will appear the first time you open each feature.')}</p>
+    <button class="btn primary block xl" data-action="new-try">${tr('Открыть библиотеку', 'Open the library')}</button>
+    <div class="spacer"></div>
+    <button class="btn ghost block" data-action="close">${tr('Понятно', 'Got it')}</button>`;
+}
+modalViews.whatsnew = () => ({ title: tr('Обновление', 'Update'), body: whatsnewBody() });
+
 function helpSection() {
   return `<div class="sec">${tr('Помощь', 'Help')}</div><div class="card help-card">
     <button class="row" data-action="aihelp"><span class="h-ic">🤖</span><div class="grow"><div class="title">${tr('Как подключить ИИ', 'How to connect AI')}</div><div class="sub">${tr('Ключ OpenAI, ChatGPT/Claude или файл', 'OpenAI key, ChatGPT/Claude or a file')}</div></div>${ICON.chev}</button>
     <button class="row" data-action="ai-export"><span class="h-ic">📄</span><div class="grow"><div class="title">${tr('Экспорт для ИИ-чата', 'Export for an AI chat')}</div><div class="sub">${tr('Файл + готовый запрос', 'File + ready-made prompt')}</div></div>${ICON.chev}</button>
+    <button class="row" data-action="tips-again"><span class="h-ic">✨</span><div class="grow"><div class="title">${tr('Что нового и подсказки', 'What’s new and tips')}</div><div class="sub">${tr('Снова показать подсказки к функциям', 'Show feature tips again')}</div></div>${ICON.chev}</button>
     <button class="row" data-action="onb-help"><span class="h-ic">🎓</span><div class="grow"><div class="title">${tr('Пройти обучение заново', 'Replay the tutorial')}</div><div class="sub">${tr('Знакомство и тур по кнопкам', 'Intro and a tour of the buttons')}</div></div>${ICON.chev}</button>
   </div>`;
 }
@@ -144,6 +230,7 @@ const TOUR = [
   { tab: 'today', sel: '.hero [data-action=new-prog], .hero [data-action=start]', t: ['Начните здесь', 'Start here'], d: ['Создайте программу (или возьмите шаблон во вкладке «Программа») — или сразу начните свободную тренировку.', 'Create a program (or use a template on the Program tab) — or start a free workout right away.'] },
   { tab: 'today', sel: '.brief-link', optional: true, t: ['Брифинг', 'Briefing'], d: ['Перед тренировкой: какой вес взять в каждом упражнении, где добавить, где держать, есть ли плато.', 'Before a workout: what weight to use, where to add, where to hold, any plateaus.'] },
   { tab: 'today', sel: '.tab[data-tab=program]', t: ['Программа', 'Program'], d: ['Дни, упражнения, подходы, диапазон повторов и шаг веса. Программ может быть несколько.', 'Days, exercises, sets, rep range and weight step. You can have several programs.'] },
+  { tab: 'program', sel: '[data-action=library]', t: ['Библиотека упражнений', 'Exercise library'], d: ['Ваши упражнения и база из 726: поиск, карта рабочих мышц и техника. Лишнее удаляется смахиванием влево.', 'Your exercises plus a database of 726: search, muscle map and technique. Swipe left to delete one you don’t need.'] },
   { tab: 'today', sel: '.tab[data-tab=history]', t: ['История', 'History'], d: ['Все тренировки. Откройте любую и нажмите ✏️, чтобы исправить вес, повторы, дату или добавить упражнение.', 'All workouts. Open any and tap ✏️ to fix weights, reps, the date or add an exercise.'] },
   { tab: 'today', sel: '.tab[data-tab=progress]', t: ['Прогресс', 'Progress'], d: ['Календарь и серия недель, рекорды, плато, итоги и ИИ-разбор недели.', 'Calendar and weekly streak, records, plateaus, weekly stats and AI review.'] },
   { tab: 'settings', sel: '#s-key', box: '.card', t: ['Способ 1: ключ OpenAI', 'Option 1: OpenAI key'], d: ['Вставьте ключ — и после каждой тренировки будет разбор ИИ и цели на следующий раз.', 'Paste a key and every workout gets an AI review and next-time targets.'] },
@@ -151,13 +238,13 @@ const TOUR = [
   { tab: 'settings', sel: '.help-card [data-action=ai-export]', t: ['Способ 3: файл', 'Option 3: a file'], d: ['Нет ключа и MCP? Выгрузите дневник и спросите любой ИИ-чат — запрос уже готов.', 'No key or MCP? Export your diary and ask any AI chat — the prompt is ready.'] },
   { tab: 'settings', sel: '.help-card [data-action=aihelp]', t: ['Пошаговая инструкция', 'Step-by-step guide'], d: ['Здесь подробно, как подключить ИИ. Обучение можно пройти заново тут же.', 'The detailed guide to connecting AI lives here. You can replay the tutorial right below.'] },
 ];
-const tour = { on: false, i: 0, el: null, box: null };
+const tour = { on: false, i: 0, el: null, box: null, steps: TOUR, key: null };
 const ARROW = '<svg viewBox="0 0 40 48" aria-hidden="true"><path d="M20 46V6M6 20L20 6l14 14"/></svg>';
 function tourDom() {
   let r = document.getElementById('tour');
   if (r) return r;
   r = document.createElement('div'); r.id = 'tour'; r.className = 'tour';
-  r.innerHTML = `<div class="tour-block" data-tour="block"></div><div class="tour-spot" data-tour="spot"></div><div class="tour-arrow">${ARROW}</div>
+  r.innerHTML = `<div class="tour-block" data-tour="block"></div><div class="tour-spot" data-tour="spot"></div><div class="tour-hand" aria-hidden="true"></div><div class="tour-arrow">${ARROW}</div>
     <div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-n"></div><b class="tour-t"></b><p class="tour-d"></p>
     <div class="tour-btns"><button class="btn ghost sm" data-tour="skip"></button><button class="btn primary sm" data-tour="next"></button></div></div>`;
   document.body.appendChild(r);
@@ -168,29 +255,38 @@ function tourDom() {
   });
   return r;
 }
-function tourStart() {
-  ui.modals = []; renderModal();
+// steps/key — короткая подсказка к функции (key = её имя): окна и вкладки не трогаем
+function tourStart(steps = TOUR, key = null) {
+  tour.steps = steps; tour.key = key;
+  if (!key) { ui.modals = []; renderModal(); }
   clearInterval(tour.timer); tour.timer = setInterval(tourPlace, 200); // догоняем прокрутку/анимации (iOS)
   tour.on = true; document.body.classList.add('touring'); tourDom();
   tourGo(0);
 }
 function tourGo(i) {
-  if (i >= TOUR.length) return tourEnd(true);
-  const st = TOUR[i];
+  const S = tour.steps;
+  if (i >= S.length) return tourEnd(true);
+  const st = S[i];
+  if (st.if && !st.if()) return tourGo(i + 1);
   if (st.tab && ui.tab !== st.tab) { ui.tab = st.tab; ui.modals = []; render(); }
   // Только видимый на экране элемент (в карусели — карточка, которая сейчас по центру)
   const el = [...document.querySelectorAll(st.sel)].find(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -2 && r.right <= innerWidth + 2; });
-  if (!el) { if (st.optional || i < TOUR.length - 1) return tourGo(i + 1); return tourEnd(true); }
+  if (!el) { if (st.optional || i < S.length - 1) return tourGo(i + 1); return tourEnd(true); }
   tour.i = i; tour.el = el; tour.box = st.box ? el.closest(st.box) || el : el;
   // Прокрутить так, чтобы над целью осталось место для подсказки
   const main = document.getElementById('main');
   if (tour.box.closest('#main')) { const b = tour.box.getBoundingClientRect(); main.scrollTop += b.top - Math.min(innerHeight * 0.42, Math.max(innerHeight - b.height - 120, 80)); }
+  else { const b = tour.box.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight - 60) tour.box.scrollIntoView({ block: 'center' }); }
   const r = tourDom();
-  r.querySelector('.tour-n').textContent = `${i + 1} / ${TOUR.length}`;
+  const shown = S.filter(x => !x.if || x.if()).length, at = S.slice(0, i + 1).filter(x => !x.if || x.if()).length;
+  r.querySelector('.tour-n').textContent = shown > 1 ? `${at} / ${shown}` : (tour.key ? tr('Подсказка', 'Tip') : '');
+  r.querySelector('.tour-hand').className = 'tour-hand' + (st.demo ? ' ' + st.demo : '');
+  r.querySelector('.tour-arrow').style.visibility = st.demo ? 'hidden' : ''; // жест показывает «палец» — стрелка лишняя
   r.querySelector('.tour-t').textContent = tr(...st.t);
   r.querySelector('.tour-d').textContent = tr(...st.d);
-  r.querySelector('[data-tour=skip]').textContent = tr('Пропустить', 'Skip');
-  r.querySelector('[data-tour=next]').textContent = i === TOUR.length - 1 ? tr('Готово', 'Done') : tr('Далее', 'Next');
+  r.querySelector('[data-tour=skip]').textContent = tour.key ? tr('Хватит подсказок', 'No more tips') : tr('Пропустить', 'Skip');
+  r.querySelector('[data-tour=skip]').hidden = !!tour.key && i === S.length - 1;
+  r.querySelector('[data-tour=next]').textContent = i === S.length - 1 ? (tour.key ? tr('Понятно', 'Got it') : tr('Готово', 'Done')) : tr('Далее', 'Next');
   r.classList.remove('show'); void r.offsetWidth; r.classList.add('show');
   ext('haptic', 'light');
   requestAnimationFrame(() => requestAnimationFrame(tourPlace));
@@ -211,11 +307,16 @@ function tourPlace() {
   if (below) { arrow.style.top = b.bottom + pad + 6 + 'px'; tip.style.top = Math.min(H - safeB - th, b.bottom + pad + 60) + 'px'; }
   else { arrow.style.top = b.top - pad - 54 + 'px'; tip.style.top = Math.max(safeT, b.top - pad - 58 - th) + 'px'; }
   tip.style.bottom = 'auto';
+  const hand = r.querySelector('.tour-hand'); // демонстрация жеста — по центру цели
+  hand.style.left = b.left + b.width / 2 - 17 + 'px'; hand.style.top = b.top + Math.min(b.height / 2, 110) - 17 + 'px';
 }
 function tourEnd(done) {
-  tour.on = false; tour.el = tour.box = null; onbMark(); clearInterval(tour.timer);
+  const key = tour.key;
+  tour.on = false; tour.el = tour.box = null; clearInterval(tour.timer);
   document.body.classList.remove('touring');
   document.getElementById('tour')?.remove();
+  if (key) { tipSeen(key); tour.key = null; tour.steps = TOUR; if (!done) tipsAllOff(); else setTimeout(tipsCheck, 500); return; }
+  onbMark();
   ui.tab = 'today'; ui.modals = []; render(); $('#main').scrollTo(0, 0);
   if (done) { toast(tr('Готово! Удачной тренировки 💪', 'All set! Have a great workout 💪')); ext('haptic', 'success'); }
 }
@@ -249,6 +350,8 @@ document.addEventListener('click', e => {
     case 'aihelp': openModal({ type: 'aihelp', sec: el.dataset.sec || (data.settings.apiKey ? '' : 'key') }); break;
     case 'aih-toggle': if (top?.type === 'aihelp') { top.sec = top.sec === el.dataset.sec ? '' : el.dataset.sec; renderModal(); } break;
     case 'onb-goto': gotoSettings(el.dataset.sel); break;
+    case 'tips-again': tipsReset(); openModal({ type: 'whatsnew' }); toast(tr('Подсказки снова включены', 'Tips are back on')); break;
+    case 'new-try': ui.modals = []; ui.tab = 'program'; render(); openModal({ type: 'library' }); break;
   }
 });
 
@@ -260,4 +363,10 @@ if (!onbDone() && !data.workouts.length && !data.programs.length && !data.active
   if (data.settings.lang) onbNextPre(m);
   openModal(m);
 }
+else if (!ui.modals.length && (data.workouts.length || data.programs.length) && (!navigator.webdriver || /[?&]tips=1/.test(location.search))) {
+  let seen = ''; try { seen = localStorage.getItem(NEW_KEY) || ''; } catch {}
+  if (seen !== NEW_VER) { try { localStorage.setItem(NEW_KEY, NEW_VER); } catch {} setTimeout(() => { if (!ui.modals.length && !tour.on) openModal({ type: 'whatsnew' }); }, 700); }
+}
+// новичкам «Что нового» не нужно
+if (!data.workouts.length && !data.programs.length) { try { localStorage.setItem(NEW_KEY, NEW_VER); } catch {} }
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'onb-name') { e.preventDefault(); document.querySelector('[data-action=onb-name]')?.click(); } });
