@@ -618,4 +618,27 @@ body.touring .tabbar { z-index: 10; }
 .note.diag.ok { border-left: 3px solid var(--ok); }
 .note.diag.warn { border-left: 3px solid var(--warn); }
 .note.diag.info { border-left: 3px solid var(--accent); }
+/* Лента недель */
+.wk-head { margin-bottom: 2px; }
+.wk-nav { display: flex; align-items: center; gap: 4px; }
+.wk-nav .icon-btn.sm { width: 32px; height: 32px; font-size: 22px; line-height: 1; color: var(--text); }
+.wk-nav .icon-btn:disabled { opacity: .25; }
+.wk-now { font-size: 13px !important; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text) !important; }
+.wk-range { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 10px; min-height: 20px; }
+.wk-range b { font-size: 15px; font-weight: 700; }
+.wk-range span { font-size: 13px; color: var(--muted); }
+.wstrip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; border-radius: 14px; }
+.wstrip::-webkit-scrollbar { display: none; }
+.wpage { flex: 0 0 100%; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(3px, 1.5vw, 6px); scroll-snap-align: start; scroll-snap-stop: always; }
+.wd { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; border-radius: 14px; background: var(--surface); color: var(--muted); border: 1px solid var(--line); padding: 0; font: inherit; min-width: 0; transition: transform .15s ease; }
+.wd span { font-size: 11px; font-weight: 600; text-transform: capitalize; letter-spacing: .01em; }
+.wd b { font-size: clamp(12px, 3.7vw, 15px); font-weight: 750; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.wd.on { background: var(--accent); border-color: transparent; color: color-mix(in srgb, var(--accent-ink, #0b0b0c) 70%, transparent); }
+.wd.on b { color: var(--accent-ink, #0b0b0c); }
+.wd.on:active { transform: scale(.94); }
+.wd.today { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.wd.today:not(.on) span { color: var(--text); }
+.wd.fut { opacity: .35; }
+.wd em { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 3px; }
+.wd em i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }

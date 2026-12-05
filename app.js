@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.5.2';
+const APP_VERSION = '2.6.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -273,6 +273,8 @@ function render() {
   lastTab = ui.tab;
   const car = document.getElementById('carousel');
   updateProgress(); syncHeadCompact();
+  const ws = document.getElementById('wstrip');
+  if (ws) ws.scrollLeft = (ui.wkIdx == null ? ws.children.length - 1 : ui.wkIdx) * ws.clientWidth;
   if (car && ui.heroIdx) { const c = car.children[ui.heroIdx]; if (c) car.scrollLeft = c.offsetLeft - car.firstElementChild.offsetLeft; else ui.heroIdx = 0; }
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === ui.tab);
@@ -283,6 +285,52 @@ function render() {
 }
 
 function planLabel(p) { return p ? `${p.sets}×${p.repMin === p.repMax ? p.repMin : p.repMin + '–' + p.repMax}` : ''; }
+
+/* ----- Лента недель: свайп влево — прошлые недели, справа до упора — текущая ----- */
+const monOf = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); };
+const plusDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
+const dm = t => { const d = new Date(t); return `${d.getDate()}.${d.getMonth() + 1}`; };
+function stripWeeks() {
+  const cur = monOf(Date.now()), first = data.workouts.length ? monOf(Math.min(...data.workouts.map(w => w.start))) : cur;
+  const n = Math.min(52, Math.max(8, Math.round((cur - first) / (7 * DAY)) + 1));
+  return Array.from({ length: n }, (_, k) => plusDays(cur, -7 * (n - 1 - k)));
+}
+function wkRange(ws) {
+  const we = plusDays(ws, 6), o = { day: 'numeric', month: 'short' };
+  let range; try { range = new Intl.DateTimeFormat(LOC(), o).formatRange(new Date(ws), new Date(we)); } catch { range = `${fmtDate(ws, o)} – ${fmtDate(we, o)}`; }
+  const cnt = data.workouts.filter(w => w.start >= ws && w.start < plusDays(ws, 7)).length;
+  const title = ws === monOf(Date.now()) ? tr('Эта неделя', 'This week') : ws === plusDays(monOf(Date.now()), -7) ? tr('Прошлая неделя', 'Last week') : range.replace(/\.(?=\s|$)/g, '');
+  return `<b>${title}</b><span>${cnt ? `${cnt} ${tr(cnt === 1 ? 'тренировка' : cnt < 5 ? 'тренировки' : 'тренировок', cnt === 1 ? 'workout' : 'workouts')}` : tr('без тренировок', 'no workouts')}</span>`;
+}
+function weekStrip() {
+  const t0 = startOfDay(Date.now()), byDay = {};
+  for (const w of data.workouts) (byDay[startOfDay(w.start)] ||= []).push(w);
+  const weeks = stripWeeks(), idx = ui.wkIdx == null || ui.wkIdx >= weeks.length ? weeks.length - 1 : ui.wkIdx;
+  const cell = t => {
+    const ws = byDay[t] || [], fut = t > t0, cls = [ws.length ? 'on' : '', t === t0 ? 'today' : '', fut ? 'fut' : ''].join(' ');
+    return `<button class="wd ${cls}" ${ws.length ? `data-action="open-w" data-id="${ws[0].id}"` : 'tabindex="-1"'} aria-label="${fmtDate(t)}${ws.length ? ' · ' + tr('тренировка', 'workout') : ''}">
+      <span>${cap(fmtDate(t, { weekday: 'short' })).replace('.', '')}</span><b>${dm(t)}</b>${ws.length > 1 ? `<em>${'<i></i>'.repeat(Math.min(3, ws.length))}</em>` : ''}</button>`;
+  };
+  return `<div class="sec wk-head"><span>${tr('Неделя', 'Week')}</span>
+      <div class="wk-nav"><button class="icon-btn sm" data-action="wk-step" data-v="-1" aria-label="${tr('Предыдущая неделя', 'Previous week')}" ${idx === 0 ? 'disabled' : ''}>‹</button>
+      <button class="wk-now" data-action="wk-now" ${idx === weeks.length - 1 ? 'hidden' : ''}>${tr('Сегодня', 'Today')}</button>
+      <button class="icon-btn sm" data-action="wk-step" data-v="1" aria-label="${tr('Следующая неделя', 'Next week')}" ${idx === weeks.length - 1 ? 'disabled' : ''}>›</button></div></div>
+    <div class="wk-range" id="wk-range">${wkRange(weeks[idx])}</div>
+    <div class="wstrip" id="wstrip">${weeks.map(ws => `<div class="wpage" data-ws="${ws}">${Array.from({ length: 7 }, (_, k) => cell(plusDays(ws, k))).join('')}</div>`).join('')}</div>`;
+}
+function wkSync(strip, smooth) { // заголовок и стрелки — по видимой неделе
+  const n = strip.children.length, idx = Math.max(0, Math.min(n - 1, Math.round(strip.scrollLeft / (strip.clientWidth || 1))));
+  if (ui.wkIdx === idx && !smooth) return;
+  ui.wkIdx = idx === n - 1 ? null : idx;
+  const r = document.getElementById('wk-range'); if (r) r.innerHTML = wkRange(+strip.children[idx].dataset.ws);
+  document.querySelectorAll('[data-action=wk-step]').forEach(b => b.disabled = b.dataset.v === '-1' ? idx === 0 : idx === n - 1);
+  const now = document.querySelector('[data-action=wk-now]'); if (now) now.hidden = idx === n - 1;
+}
+function wkGo(i) {
+  const s = document.getElementById('wstrip'); if (!s) return;
+  i = Math.max(0, Math.min(s.children.length - 1, i));
+  s.scrollTo({ left: i * s.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 
 /* ----- Today ----- */
 function viewToday() {
@@ -330,8 +378,7 @@ function viewToday() {
   return `<header class="page-head"><div><div class="eyebrow">${cap(fmtDate(Date.now()))}</div><h1>${hello}${data.settings.name?.trim() ? `,<br><span class="hello-name">${esc(data.settings.name.trim())}</span>` : ''}</h1></div></header>
     ${ext('todayExtras')}
     ${hero}
-    <div class="sec">${tr('Неделя', 'Week')}</div>
-    <div class="week">${week.map(t => `<div class="${trained.has(t) ? 'on' : ''} ${t === t0 ? 'today' : ''}"><i></i><b>${fmtDate(t, { weekday: 'short' })}</b></div>`).join('')}</div>
+    ${weekStrip()}
     <div class="spacer"></div>
     <div class="stats">
       <div class="stat"><b>${wk.length}</b><span>${tr('за 7 дней', 'last 7 days')}</span></div>
@@ -1223,6 +1270,8 @@ document.addEventListener('click', e => {
     case 'template': applyTemplate(); break;
 
     case 'open-w': openModal({ type: 'workout', id }); break;
+    case 'wk-step': { const s = $('#wstrip'); if (s) wkGo(Math.round(s.scrollLeft / s.clientWidth) + +el.dataset.v); break; }
+    case 'wk-now': { const s = $('#wstrip'); if (s) wkGo(s.children.length - 1); break; }
     case 'del-w': if (confirm(tr('Удалить тренировку из истории?', 'Delete this workout from history?'))) { data.workouts = data.workouts.filter(w => w.id !== id); save(); closeModal(); render(); } break;
     case 'repeat': {
       const w = data.workouts.find(x => x.id === id);
@@ -1303,6 +1352,7 @@ document.addEventListener('focusin', e => { if (e.target.matches('.cell')) setTi
 // Карусель: какая карточка сейчас по центру → точки
 document.addEventListener('scroll', e => {
   if (e.target.id === 'main') { syncHeadCompact(); return; }
+  if (e.target.id === 'wstrip') { wkSync(e.target); return; }
   const car = e.target;
   if (car.id !== 'carousel') return;
   const w = car.firstElementChild?.offsetWidth || 1;
@@ -1379,7 +1429,8 @@ let toastT;
 // Короткое сообщение — «таблетка»; длинное — карточка с выравниванием влево и временем показа по длине текста. Тап — закрыть.
 function toast(msg) {
   const t = $('#toast'); msg = String(msg); t.textContent = msg;
-  t.classList.toggle('long', msg.length > 38); t.classList.add('show'); clearTimeout(toastT);
+  t.classList.remove('long'); if (t.offsetHeight > 52) t.classList.add('long'); // больше одной строки → карточка
+  t.classList.add('show'); clearTimeout(toastT);
   toastT = setTimeout(() => t.classList.remove('show'), Math.min(7000, 2200 + msg.length * 45));
 }
 document.addEventListener('click', e => { if (e.target.id === 'toast') { clearTimeout(toastT); e.target.classList.remove('show'); } });
