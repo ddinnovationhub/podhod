@@ -47,12 +47,12 @@ function renderFocus() {
     ? `<div class="f-hint" role="status">${todo > i ? `← ${tr('Смахните влево — дальше:', 'Swipe left — next:')}` : `→ ${tr('Смахните вправо — осталось:', 'Swipe right — left to do:')}`} <b>${esc(exName(a.items[todo].exId))}</b></div>` : '';
   root.innerHTML = `<div class="focus" id="focus" role="region" aria-label="${esc(nameOf(ex))}">
     <div class="f-bg"></div>
-    ${prev ? `<div class="f-peek prev" aria-hidden="true"><span>‹</span><b>${esc(exName(prev.exId))}</b></div>` : ''}
-    ${next ? `<div class="f-peek next" aria-hidden="true"><b>${esc(exName(next.exId))}</b><span>›</span></div>` : ''}
-    <div class="f-scroll" id="f-scroll">
+    <div class="f-head">
       <div class="f-grab" aria-hidden="true"><i></i></div>
       <div class="f-top"><span>${tr('Упражнение', 'Exercise')} ${i + 1} ${tr('из', 'of')} ${n}</span><span class="f-clock" id="f-clock">${fmtClock(Date.now() - a.start)}</span></div>
       <div class="f-dots" role="tablist">${a.items.map((x, k) => `<button class="${k === i ? 'cur' : ''}${fDone(x) ? ' done' : ''}" data-action="focus-open" data-i="${k}" role="tab" aria-selected="${k === i}" aria-label="${esc(exName(x.exId))}"><i></i></button>`).join('')}</div>
+    </div>
+    <div class="f-scroll" id="f-scroll"><div class="f-pane" id="f-pane">
       <div class="f-hero">${ext('mmHero', ex, 'f:' + it.exId, { topBias: .34 })}
         <button class="f-x" data-action="focus-close" aria-label="${tr('Показать список упражнений', 'Show exercise list')}">${ICON.x}</button>
         ${prev ? `<button class="f-nav prev" data-action="focus-go" data-d="-1" aria-label="${tr('Предыдущее упражнение', 'Previous exercise')}">‹</button>` : ''}
@@ -62,7 +62,7 @@ function renderFocus() {
       <div class="f-card">${exCard(it, i).replace(`data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.x}`, `data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.trash}`)}</div>
       ${hint}
       ${allDone ? `<div class="f-next"><button class="btn primary block xl" data-action="finish">${tr('Все подходы выполнены — завершить', 'All sets done — finish')}</button></div>` : ''}
-    </div>
+    </div></div>
   </div>`;
   const sc = document.getElementById('f-scroll'); if (sc) sc.scrollTop = prevScroll;
   fNudgeMaybe(i, thisDone, !!next || todo >= 0, todo > i ? 1 : -1);
@@ -100,30 +100,33 @@ function focusOpen(i) {
   const fromList = !document.getElementById('focus'), row = document.getElementById('fxr-' + i);
   ui.fIdx = i; ui.fOpen = true; ui.fAnim = fromList && row ? row.getBoundingClientRect() : null;
   renderFocus();
-  if (!fromList) { const c = document.querySelector('#focus .f-card'); c?.classList.add('swap'); }
+  if (!fromList && !fReduced()) document.getElementById('f-pane')?.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' });
 }
 
-/* ---------- Свайп влево/вправо: соседнее упражнение ---------- */
-function focusGo(d) {
+/* ---------- Свайп влево/вправо: соседнее упражнение ----------
+   Шапка (номер, таймер, точки) стоит на месте; двигается только содержимое.
+   Переход мягкий: текущее уходит со сдвигом и растворяется, новое проявляется навстречу. */
+const F_OUT = 'cubic-bezier(.4,0,.6,1)', F_IN = 'cubic-bezier(.16,1,.3,1)';
+const fFade = x => Math.max(.35, 1 - Math.abs(x) / (window.innerWidth * .9));
+function focusGo(d, fromX = 0) {
   const a = data.active, i = fIndex(), j = i + d;
   if (!a || j < 0 || j >= a.items.length) return false;
-  const sc = document.getElementById('f-scroll');
+  const W = window.innerWidth, pane = document.getElementById('f-pane');
   const swap = () => {
     ui.fIdx = j; renderFocus();
-    const s2 = document.getElementById('f-scroll'); if (!s2) return;
-    s2.scrollTop = 0;
-    if (fReduced()) return;
-    s2.style.transition = 'none'; s2.style.transform = `translateX(${d * 100}%)`; void s2.offsetWidth;
-    s2.style.transition = 'transform .32s cubic-bezier(.2,.9,.25,1)'; s2.style.transform = '';
-    setTimeout(() => { s2.style.transition = ''; }, 340);
+    const sc = document.getElementById('f-scroll'); if (sc) sc.scrollTop = 0;
+    const p2 = document.getElementById('f-pane'); if (!p2 || fReduced()) return;
+    p2.animate([{ transform: `translateX(${d * W * .28}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: F_IN });
   };
   ext('haptic', 'light');
-  if (!sc || fReduced()) { swap(); return true; }
-  sc.style.transition = 'transform .2s cubic-bezier(.4,0,1,1), opacity .2s'; sc.style.transform = `translateX(${-d * 100}%)`; sc.style.opacity = '.4';
-  setTimeout(swap, 190);
+  if (!pane || fReduced()) { swap(); return true; }
+  pane.style.transition = 'none';
+  const an = pane.animate([{ transform: `translateX(${fromX}px)`, opacity: fFade(fromX) }, { transform: `translateX(${-d * W * .32}px)`, opacity: 0 }],
+    { duration: 210, easing: F_OUT, fill: 'forwards' });
+  an.onfinish = swap;
   return true;
 }
-// Подсказать жест «подталкиванием» карточки: при первом знакомстве и когда упражнение выполнено
+// Подсказать жест лёгким «подталкиванием» содержимого: при первом знакомстве и когда упражнение выполнено
 const fNudged = new Set();
 function fNudgeMaybe(i, done, canGo, dir) {
   if (!canGo || fReduced()) return;
@@ -133,27 +136,23 @@ function fNudgeMaybe(i, done, canGo, dir) {
   fNudged.add(key);
   if (!done) { try { localStorage.setItem('podhod.swipeHint', first + 1); } catch (e) {} }
   setTimeout(() => {
-    const sc = document.getElementById('f-scroll'); if (!sc || document.body.classList.contains('f-pulling')) return;
-    sc.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-dir * 34}px)` }, { transform: 'translateX(0)' }, { transform: `translateX(${-dir * 16}px)` }, { transform: 'translateX(0)' }],
-      { duration: 1100, easing: 'cubic-bezier(.3,.7,.3,1)' });
-    const pk = document.querySelector(`.f-peek.${dir > 0 ? 'next' : 'prev'}`);
-    pk?.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], { duration: 1100 });
-  }, done ? 350 : 1700);
+    const p = document.getElementById('f-pane'); if (!p || document.body.classList.contains('f-pulling')) return;
+    p.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-dir * 22}px)`, offset: .35 }, { transform: 'translateX(0)' }],
+      { duration: 1000, easing: 'cubic-bezier(.45,0,.25,1)' });
+  }, done ? 400 : 1700);
 }
 
 /* ---------- Жест: потянуть вниз ---------- */
 (() => {
-  let y0 = null, x0 = 0, dy = 0, dx = 0, drag = false, hdrag = false, moved = false, suppress = false, startTop = 0;
+  let y0 = null, x0 = 0, dy = 0, dx = 0, drag = false, hdrag = false, moved = false, suppress = false, startTop = 0, vx = 0, lx = 0, lt = 0;
   const W = () => window.innerWidth, HTH = () => Math.min(110, W() * .26); // порог свайпа
   const nb = d => { const a = data.active, j = fIndex() + d; return a && j >= 0 && j < a.items.length; };
   const hset = (x, anim) => {
-    const sc = document.getElementById('f-scroll'); if (!sc) return;
-    const d = x < 0 ? 1 : -1, ok = nb(d), k = ok ? x : x / 4; // без соседа — тугая «резинка»
-    sc.style.transition = anim ? 'transform .3s cubic-bezier(.2,.9,.25,1)' : 'none';
-    sc.style.transform = k ? `translateX(${k}px)` : '';
-    const pk = document.querySelector(`.f-peek.${d > 0 ? 'next' : 'prev'}`), other = document.querySelector(`.f-peek.${d > 0 ? 'prev' : 'next'}`);
-    if (other) other.style.opacity = 0;
-    if (pk) { pk.style.transition = anim ? 'opacity .3s' : 'none'; pk.style.opacity = ok ? Math.min(1, Math.abs(x) / HTH()) : 0; pk.classList.toggle('armed', ok && Math.abs(x) > HTH()); }
+    const p = document.getElementById('f-pane'); if (!p) return;
+    const d = x < 0 ? 1 : -1, k = nb(d) ? x : x / 4; // без соседа — тугая «резинка»
+    p.style.transition = anim ? `transform .45s ${F_IN}, opacity .45s ${F_IN}` : 'none';
+    p.style.transform = k ? `translateX(${k}px)` : '';
+    p.style.opacity = k ? fFade(k) : '';
   };
   const TH = () => Math.min(260, window.innerHeight * 0.25); // порог «защёлкивания» списка
   const set = (d, anim) => {
@@ -168,7 +167,7 @@ function fNudgeMaybe(i, done, canGo, dir) {
   };
   const start = (x, y, t) => {
     if (!t.closest('#focus') || t.closest('input, textarea, select')) return;
-    y0 = y; x0 = x; dy = 0; dx = 0; drag = false; hdrag = false; moved = false; startTop = document.getElementById('f-scroll')?.scrollTop || 0;
+    y0 = y; x0 = x; lx = x; lt = performance.now(); vx = 0; dy = 0; dx = 0; drag = false; hdrag = false; moved = false; startTop = document.getElementById('f-scroll')?.scrollTop || 0;
   };
   const move = (x, y, e) => {
     if (y0 == null) return;
@@ -179,15 +178,16 @@ function fNudgeMaybe(i, done, canGo, dir) {
       else if (d > 10 && d > dxa && startTop <= 0) drag = true; else return;
     }
     if (e.cancelable) e.preventDefault();
-    if (hdrag) { dx = x - x0; hset(dx, false); return; }
+    if (hdrag) { const now = performance.now(); if (now > lt) { vx = vx * .6 + (x - lx) / (now - lt) * .4; lx = x; lt = now; } dx = x - x0; hset(dx, false); return; }
     dy = d - 10; set(dy, false);
   };
   const end = () => {
     if (y0 == null) return; y0 = null;
     if (hdrag) {
       hdrag = false; suppress = true; setTimeout(() => { suppress = false; }, 350);
-      const d = dx < 0 ? 1 : -1;
-      if (Math.abs(dx) > HTH() && nb(d)) { document.querySelectorAll('.f-peek').forEach(p => { p.style.opacity = 0; }); focusGo(d); }
+      if (performance.now() - lt > 90) vx = 0; // палец остановился перед отпусканием — не взмах
+      const d = dx < 0 ? 1 : -1, flick = Math.abs(vx) > .45 && Math.abs(dx) > 50 && Math.sign(vx) === Math.sign(dx);
+      if ((Math.abs(dx) > HTH() || flick) && nb(d)) focusGo(d, dx);
       else hset(0, true);
       return;
     }
