@@ -616,6 +616,15 @@ document.addEventListener('input', e => {
 });
 
 document.addEventListener('change', e => { if (e.target.id === 'load-bar-in') renderModal(); });
+// v2.2: цели ИИ, посчитанные по старому шагу программы (сильно больше текущего шага), больше не показываем
+if (data.recsFix !== '2.2') {
+  Object.entries(data.recs || {}).forEach(([id, r]) => {
+    const last = sessionsFor(id)[0], p = currentPlan(id); if (!last || !p || !(r.w > 0)) return;
+    const top = Math.max(...last.it.sets.map(x => x.w));
+    if (Math.abs(r.w - top) > p.step * 2 + 1e-9) delete data.recs[id];
+  });
+  data.recsFix = '2.2'; save();
+}
 render();
 setTimeout(autoWeekly, 2500);
 window.addEventListener('online', () => setTimeout(autoWeekly, 1500));

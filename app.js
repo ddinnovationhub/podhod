@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.2.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -208,14 +208,21 @@ function ruleRec(exId, plan) {
   const sets = last.it.sets;
   const top = Math.max(...sets.map(s => s.w));
   const topSets = sets.filter(s => s.w === top);
-  const p = plan || last.it.plan;
-  if (!p) return { w: top, r: Math.max(...topSets.map(s => s.r)), why: tr('как в прошлый раз', 'same as last time') };
-  const step = p.step || 2.5;
+  const p = plan || currentPlan(exId) || last.it.plan; // актуальные настройки программы важнее старого снимка
+  if (!p) return { w: top, r: Math.max(...topSets.map(s => s.r)), why: tr('Этого упражнения нет в программе — повторите прошлый результат.', 'This exercise is not in your program — repeat last time.') };
+  const step = num(p.step) > 0 ? num(p.step) : 2.5, kg = tr('кг', 'kg'), range = `${p.repMin}–${p.repMax}`;
   if (top > 0 && topSets.length >= p.sets && topSets.every(s => s.r >= p.repMax))
-    return { w: top + step, r: p.repMin, why: tr(`все подходы на ${p.repMax}+ → +${fmtNum(step)} кг`, `all sets at ${p.repMax}+ → +${fmtNum(step)} kg`) };
+    return { w: top + step, r: p.repMin, why: tr(`В прошлый раз все ${topSets.length} подхода дошли до ${p.repMax} повт. (верх диапазона ${range}) → пора прибавить вес: ${fmtNum(top)} → ${fmtNum(top + step)} ${kg} (шаг ${fmtNum(step)}), снова от ${p.repMin} повт.`, `Last time all ${topSets.length} sets reached ${p.repMax} reps (top of the ${range} range) → time to add weight: ${fmtNum(top)} → ${fmtNum(top + step)} ${kg} (step ${fmtNum(step)}), starting again at ${p.repMin} reps.`) };
   const minR = Math.min(...topSets.map(s => s.r));
-  if (minR < p.repMin) return { w: top, r: p.repMin, why: tr('закрепить вес', 'hold the weight') };
-  return { w: top, r: Math.min(p.repMax, minR + 1), why: tr('добавить повтор', 'add a rep') };
+  if (minR < p.repMin) return { w: top, r: p.repMin, why: tr(`В прошлый раз в части подходов было меньше ${p.repMin} повт. → остаёмся на ${fmtNum(top)} ${kg}, пока все подходы не будут хотя бы по ${p.repMin}.`, `Last time some sets were below ${p.repMin} reps → stay at ${fmtNum(top)} ${kg} until every set reaches at least ${p.repMin}.`) };
+  return { w: top, r: Math.min(p.repMax, minR + 1), why: tr(`Вес тот же — ${fmtNum(top)} ${kg}. Цель: ${Math.min(p.repMax, minR + 1)} повт. в каждом подходе (в прошлый раз минимум был ${minR}). Когда все подходы дойдут до ${p.repMax}, вес вырастет на ${fmtNum(step)} ${kg}.`, `Same weight — ${fmtNum(top)} ${kg}. Aim for ${Math.min(p.repMax, minR + 1)} reps in every set (last time the lowest was ${minR}). Once all sets reach ${p.repMax}, the weight goes up by ${fmtNum(step)} ${kg}.`) };
+}
+// Текущие настройки упражнения в программе: сначала день тренировки, затем активная программа, затем любая
+function currentPlan(exId, dayId) {
+  const pick = d => d?.items.find(x => x.exId === exId);
+  const it = pick(dayId && dayById(dayId)) || (prog()?.days || []).map(pick).find(Boolean) || data.programs.flatMap(p => p.days).map(pick).find(Boolean);
+  if (!it) return null;
+  return { sets: +it.sets || 3, repMin: +it.repMin || 8, repMax: +it.repMax || +it.repMin || 12, step: num(it.step) || 2.5, rest: Math.round(num(it.rest)) || null };
 }
 function getRec(exId, plan) {
   const last = sessionsFor(exId)[0];
@@ -958,7 +965,7 @@ const SYS_WORKOUT = `Ты — опытный тренер по силовому 
 Правила:
 - Опирайся только на переданные данные. Метрики (тоннаж, расчётный 1ПМ по Эпли, изменения в %) уже посчитаны — не пересчитывай их, интерпретируй.
 - Сравнивай с предыдущими сессиями этого же упражнения и с планом (подходы × диапазон повторов).
-- Прогрессия по умолчанию двойная: если все подходы выполнены на верхней границе диапазона — повышай вес на шаг (plan.step), иначе держи вес и добавляй повторы. Учитывай падение повторов от первого к последнему подходу и самочувствие.
+- Прогрессия по умолчанию двойная: если все подходы выполнены на верхней границе диапазона — повышай вес ровно на шаг plan.step (кг общего веса; plan — актуальные настройки программы пользователя, они важнее твоих прошлых рекомендаций и истории), иначе держи вес и добавляй повторы. Учитывай падение повторов от первого к последнему подходу и самочувствие.
 - Если у упражнения нет истории — verdict "new", рекомендация осторожная.
 - Если deload_week=true — это разгрузочная неделя (веса снижены намеренно): не считай это спадом, а next давай для обычной тренировки после разгрузки.
 - Пиши коротко, конкретно, без воды и общих фраз. Никаких медицинских диагнозов; при упоминании боли советуй снизить нагрузку и обратиться к специалисту.
@@ -976,11 +983,11 @@ async function analyzeWorkout(id) {
         date: new Date(w.start).toISOString().slice(0, 10), name: w.name, deload_week: !!w.deload,
         duration_min: Math.round((w.end - w.start) / 60000), feel_1_to_5: w.feel, note: w.note || null,
         total_volume_kg: Math.round(wVolume(w)),
-        exercises: w.items.map(it => ({
+        exercises: w.items.map(it0 => { const it = { ...it0, plan: currentPlan(it0.exId, w.dayId) || it0.plan }; return {
           name: exName(it.exId), plan: it.plan, sets: it.sets.map(s => ({ weight_kg: s.w, reps: s.r })),
           metrics: exMetrics(it, w),
           previous_sessions: sessionsFor(it.exId, w.start).slice(0, 4).map(p => ({ date: new Date(p.w.start).toISOString().slice(0, 10), sets: p.it.sets.map(s => `${s.w}x${s.r}`).join(', ') })),
-        })),
+        }; }),
       },
     };
     const r = await openai(SYS_WORKOUT, payload);
@@ -1218,7 +1225,10 @@ document.addEventListener('input', e => {
     const d = dayById(ui.modals[ui.modals.length - 1]?.id); if (!d) return;
     let v = num(t.value);
     if (t.dataset.k === 'rest' && /^\s*\d+\s*:\s*\d{1,2}\s*$/.test(t.value)) { const [m, x] = t.value.split(':').map(Number); v = m * 60 + x; }
-    d.items[+t.dataset.i][t.dataset.k] = Number.isFinite(v) ? v : ''; save();
+    const pit = d.items[+t.dataset.i]; pit[t.dataset.k] = Number.isFinite(v) ? v : '';
+    // Цель ИИ считалась по старым настройкам — сбрасываем, чтобы сразу работали новые подходы/повторы/шаг
+    if (['sets', 'repMin', 'repMax', 'step'].includes(t.dataset.k)) { delete data.recs[pit.exId]; if (data.brief) data.brief = null; }
+    save();
   } else if (t.id === 'wname' && data.active) { data.active.name = t.value; save(); }
   else if (t.id === 'day-name') { const d = dayById(t.dataset.d); if (d) { d.name = t.value; save(); } }
   else if (t.id === 'pick-q') { ui.modals[ui.modals.length - 1].q = t.value; $('#pick-list').innerHTML = pickList(t.value); }
