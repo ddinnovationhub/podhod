@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.8.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -652,7 +652,7 @@ function viewSettings() {
     </div>
     <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Вид тренировки', 'Workout view')}</span>
       <div class="seg">${[[true, 'Фокус', 'Focus'], [false, 'Список', 'List']].map(([v, ru, en]) => `<button class="${(typeof focusOn === 'function' ? focusOn() : true) === v ? 'on' : ''}" data-action="set-focus" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
-      <p class="muted small" style="margin:8px 4px 0">${tr('Фокус: одно упражнение на весь экран с фото; потяните вниз — список всех упражнений.', 'Focus: one exercise full-screen with a photo; pull down for the list of all exercises.')}</p>
+      <p class="muted small" style="margin:8px 4px 0">${tr('Фокус: одно упражнение на весь экран с картой рабочих мышц; потяните вниз или нажмите ✕ — список всех упражнений.', 'Focus: one exercise full-screen with a map of the muscles worked; pull down or tap ✕ for the list of all exercises.')}</p>
     </div>
     <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Звук: отсчёт 5 секунд и сигнал', 'Sound: 5-second countdown and alert')}</span>
       <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${soundOn() === v ? 'on' : ''}" data-action="set-sound" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
@@ -742,7 +742,7 @@ const modalViews = {
     const shown = m.id ? nameOf(e) : e.name;
     return {
       title: m.id ? tr('Упражнение', 'Exercise') : tr('Новое упражнение', 'New exercise'),
-      body: `${m.id ? `<div class="ex-photo" style="background-image:url('${ext('exImg', e)}')"><button class="btn sm" data-action="ex-photo" data-id="${m.id}">📷 ${tr('Сменить фото', 'Change photo')}</button></div>` : ''}
+      body: `${m.id ? `<div class="ex-photo" style="background-image:url('${ext('exImg', e)}')" role="img" aria-label="${tr('Рабочие мышцы', 'Muscles worked')}"></div>` : ''}
         <label class="field"><span>${tr('Название', 'Name')}</span><input class="input" id="ef-name" value="${esc(shown)}" autocomplete="off"></label>
         <label class="field"><span>${tr('Группа мышц', 'Muscle group')}</span><select class="select" id="ef-group">${GROUPS.map(g => `<option ${g === e.group ? 'selected' : ''} value="${g}">${groupName(g)}</option>`).join('')}</select></label>
         ${m.id ? `<div class="field"><span>${tr('Как вводить вес', 'How you enter weight')}</span><button class="btn block ghost" data-action="load-open" data-id="${m.id}">${esc(loadLabel(loadOf(m.id)))} ${ICON.chev}</button></div>` : ''}
@@ -879,7 +879,7 @@ function reviewCard(rv) {
   </div>`;
 }
 
-const thumb = e => { const src = ext('exImg', e); return src ? `<img class="thumb" src="${src}" loading="lazy" alt="">` : ''; };
+const thumb = e => { const src = ext('exImg', e, true); return src ? `<img class="thumb" src="${src}" loading="lazy" alt="">` : ''; };
 function pickList(q) {
   const ql = q.trim().toLowerCase();
   const m = ui.modals[ui.modals.length - 1];

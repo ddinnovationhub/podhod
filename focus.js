@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
    Фокус-режим тренировки.
-   Текущее упражнение — на весь экран, сзади его фотография.
+   Текущее упражнение — на весь экран, сверху неоновая карта рабочих мышц.
    Потянуть вниз: короткий потяг и отпустить — карточка возвращается;
    дальше порога — сворачивается в список (обзор), где можно спокойно листать.
    Тап по строке списка — раскрыть это упражнение.
@@ -24,7 +24,7 @@ function focusList() {
   return `<div class="fx-list">${a.items.map((it, i) => {
     const ex = exById(it.exId), done = it.sets.filter(s => s.done).length, rec = getRec(it.exId, it.plan);
     return `<button class="fx-row${fDone(it) ? ' done' : ''}${i === cur ? ' cur' : ''}" id="fxr-${i}" data-action="focus-open" data-i="${i}">
-      <img class="thumb" src="${ext('exImg', ex)}" alt="" loading="lazy">
+      <img class="thumb" src="${ext('exImg', ex, true)}" alt="">
       <div class="grow"><b>${esc(nameOf(ex))}</b><span>${[it.plan ? planLabel(it.plan) : '', rec ? `${tr('цель', 'target')} ${wLabel(it.exId, rec.w)} × ${rec.r ?? '—'}` : ''].filter(Boolean).join(' · ')}</span></div>
       <span class="fx-dots" aria-label="${done}/${it.sets.length}">${it.sets.map(s => `<i class="${s.done ? 'on' : ''}"></i>`).join('')}</span>
     </button>`;
@@ -42,12 +42,15 @@ function renderFocus() {
   const allDone = a.items.every(fDone), thisDone = fDone(it);
   const next = nextAny >= 0 && nextAny !== i ? a.items[nextAny] : null;
   root.innerHTML = `<div class="focus" id="focus" role="region" aria-label="${esc(nameOf(ex))}">
-    <div class="f-bg" style="background-image:url('${ext('exImg', ex)}')"></div><div class="f-shade"></div>
+    <div class="f-bg"></div>
     <div class="f-scroll" id="f-scroll">
-      <button class="f-grab" data-action="focus-close" aria-label="${tr('Показать список упражнений', 'Show exercise list')}"><i></i><span>${tr('Потяните вниз — все упражнения', 'Pull down — all exercises')}</span></button>
+      <div class="f-grab" aria-hidden="true"><i></i></div>
       <div class="f-top"><span>${tr('Упражнение', 'Exercise')} ${i + 1} ${tr('из', 'of')} ${a.items.length}</span><span class="f-clock" id="f-clock">${fmtClock(Date.now() - a.start)}</span></div>
-      <div class="f-photo" style="background-image:url('${ext('exImg', ex)}')"></div>
-      <div class="f-card">${exCard(it, i)}</div>
+      <div class="f-hero" style="background-image:url('${ext('exImg', ex)}')">
+        <button class="f-x" data-action="focus-close" aria-label="${tr('Показать список упражнений', 'Show exercise list')}">${ICON.x}</button>
+        <div class="f-title"><h2>${esc(nameOf(ex))}</h2>${(m => m ? `<span>${esc(m)}</span>` : '')(ext('exMuscles', ex))}</div>
+      </div>
+      <div class="f-card">${exCard(it, i).replace(`data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.x}`, `data-action="remove-ex" data-i="${i}" aria-label="${tr('Убрать упражнение', 'Remove exercise')}">${ICON.trash}`)}</div>
       <div class="f-next">${allDone ? `<button class="btn primary block xl" data-action="finish">${tr('Все подходы выполнены — завершить', 'All sets done — finish')}</button>`
         : next ? `<button class="btn ${thisDone ? 'primary xl' : 'glass'} block" data-action="focus-open" data-i="${nextAny}">${tr('Дальше:', 'Next:')} ${esc(exName(next.exId))} →</button>` : ''}</div>
     </div>
