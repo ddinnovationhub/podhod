@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.10.1';
+const APP_VERSION = '2.10.2';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -742,7 +742,7 @@ const modalViews = {
     const shown = m.id ? nameOf(e) : e.name;
     return {
       title: m.id ? tr('Упражнение', 'Exercise') : tr('Новое упражнение', 'New exercise'),
-      body: `${m.id ? `<div class="f-hero ex-hero">${ext('mmHero', e, 'e:' + m.id)}<div class="f-title"><h2>${esc(shown)}</h2>${(p => p ? `<span>${esc(p)}</span>` : '')(ext('exMuscles', e, 0))}</div></div>${(s => s ? `<div class="ex-mus"><div><span>${tr('Помогают', 'Assisting')}</span>${esc(s)}</div></div>` : '')(ext('exMuscles', e, 1))}<div id="ex-desc">${ext('exDescHtml', e)}</div>` : ''}
+      body: `${m.id ? `<div class="f-hero ex-hero">${ext('mmHero', e, 'e:' + m.id)}<div class="f-title"><h2>${esc(shown)}</h2>${(p => p ? `<span>${esc(p)}</span>` : '')(ext('exMuscles', e, 0))}</div></div>${(s => s ? `<div class="ex-mus"><div><span>${tr('Помогают', 'Assisting')}</span>${esc(s)}</div></div>` : '')(ext('exMuscles', e, 1))}` : ''}
         <label class="field"><span>${tr('Название', 'Name')}</span><input class="input" id="ef-name" value="${esc(shown)}" autocomplete="off"></label>
         <label class="field"><span>${tr('Группа мышц', 'Muscle group')}</span><select class="select" id="ef-group">${GROUPS.map(g => `<option ${g === e.group ? 'selected' : ''} value="${g}">${groupName(g)}</option>`).join('')}</select></label>
         ${m.id ? `<div class="field"><span>${tr('Как вводить вес', 'How you enter weight')}</span><button class="btn block ghost" data-action="load-open" data-id="${m.id}">${esc(loadLabel(loadOf(m.id)))} ${ICON.chev}</button></div>` : ''}
@@ -787,10 +787,13 @@ const modalViews = {
     return {
       title: nameOf(e), full: true,
       headBtn: `<button class="icon-btn" data-action="edit-ex" data-id="${e.id}" aria-label="${tr('Редактировать', 'Edit')}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`,
-      body: `<div class="kpis"><div><b>${s.length}</b><span>${pl(s.length, ['сессия', 'сессии', 'сессий'], ['session', 'sessions'])}</span></div><div><b>${fmtNum(maxW)}</b><span>${tr('макс. кг', 'max kg')}</span></div><div><b>${fmtNum(Math.round(best))}</b><span>${tr('1ПМ', '1RM')} ≈</span></div><div><b>${rec ? fmtNum(rec.w) : '—'}</b><span>${tr('цель, кг', 'target, kg')}</span></div></div>
+      body: `<div class="f-hero ex-hero">${ext('mmHero', e, 'x:' + e.id)}<div class="f-title">${(p => p ? `<span>${tr('Основные:', 'Primary:')} ${esc(p)}</span>` : '')(ext('exMuscles', e, 0))}</div></div>
+        ${(s2 => s2 ? `<div class="ex-mus"><div><span>${tr('Помогают', 'Assisting')}</span>${esc(s2)}</div></div>` : '')(ext('exMuscles', e, 1))}
+        <div id="ex-desc">${ext('exDescHtml', e)}</div>
+        ${data.active && !data.active.items.some(it => it.exId === e.id) ? `<button class="btn block primary" data-action="add-to-active" data-id="${e.id}">${ICON.plus} ${tr('В текущую тренировку', 'Add to current workout')}</button>` : ''}
+        ${s.length ? `<div class="spacer"></div><div class="kpis"><div><b>${s.length}</b><span>${pl(s.length, ['сессия', 'сессии', 'сессий'], ['session', 'sessions'])}</span></div><div><b>${fmtNum(maxW)}</b><span>${tr('макс. кг', 'max kg')}</span></div><div><b>${fmtNum(Math.round(best))}</b><span>${tr('1ПМ', '1RM')} ≈</span></div><div><b>${rec ? fmtNum(rec.w) : '—'}</b><span>${tr('цель, кг', 'target, kg')}</span></div></div>
         ${rec?.note ? `<div class="ai-tip" style="margin-bottom:12px"><b>${tr('ИИ:', 'AI:')}</b> ${esc(rec.note)}</div>` : ''}
-        <div class="card"><div class="eyebrow">${tr('Расчётный 1ПМ, кг', 'Estimated 1RM, kg')}</div>${lineChart(pts)}</div>
-        ${data.active && !data.active.items.some(it => it.exId === e.id) ? `<div class="spacer"></div><button class="btn block primary" data-action="add-to-active" data-id="${e.id}">${ICON.plus} ${tr('В текущую тренировку', 'Add to current workout')}</button>` : ''}
+        <div class="card"><div class="eyebrow">${tr('Расчётный 1ПМ, кг', 'Estimated 1RM, kg')}</div>${lineChart(pts)}</div>` : ''}
         <div class="sec">${tr('История', 'History')}</div>
         ${s.length ? `<div class="list">${s.map(({ w, it }) => `<div class="row"><div class="grow"><div class="title">${cap(fmtDate(w.start, { day: 'numeric', month: 'long', year: 'numeric' }))}</div><div class="sub">${it.sets.map(fmtSet).join(' · ')}</div></div><div class="right"><b>${fmtNum(Math.round(bestE1(it.sets)))}</b><span class="muted small">${tr('1ПМ', '1RM')}</span></div></div>`).join('')}</div>` : `<div class="empty">${tr('Ещё не выполнялось', 'Not done yet')}</div>`}`,
     };
