@@ -268,17 +268,22 @@ function tourStart(steps = TOUR, key = null) {
   tour.on = true; document.body.classList.add('touring'); tourDom();
   tourGo(0);
 }
+// Цель шага: только видимый элемент (в карусели — карточка, которая сейчас по центру)
+const tourFind = st => [...document.querySelectorAll(st.sel)].find(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -2 && r.right <= innerWidth + 2; });
+function tourBox(el, st) {
+  tour.el = el; tour.box = st.box ? el.closest(st.box) || el : el;
+  if (tour.box !== el && tour.box.getBoundingClientRect().height > innerHeight * .45) tour.box = el; // большая карточка на маленьком экране — подсвечиваем саму кнопку
+}
 function tourGo(i) {
   const S = tour.steps;
   if (i >= S.length) return tourEnd(true);
   const st = S[i];
   if (st.if && !st.if()) return tourGo(i + 1);
-  if (st.tab && ui.tab !== st.tab) { ui.tab = st.tab; ui.modals = []; render(); }
+  if (st.tab && ui.tab !== st.tab) { ui.tab = st.tab; ui.modals = []; render(); document.getElementById('main').scrollTop = 0; }
   // Только видимый на экране элемент (в карусели — карточка, которая сейчас по центру)
-  const el = [...document.querySelectorAll(st.sel)].find(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -2 && r.right <= innerWidth + 2; });
+  const el = tourFind(st);
   if (!el) { if (st.optional || i < S.length - 1) return tourGo(i + 1); return tourEnd(true); }
-  tour.i = i; tour.el = el; tour.box = st.box ? el.closest(st.box) || el : el;
-  if (tour.box !== el && tour.box.getBoundingClientRect().height > innerHeight * .45) tour.box = el; // большая карточка на маленьком экране — подсвечиваем саму кнопку
+  tour.i = i; tourBox(el, st);
   // Прокрутить так, чтобы над целью осталось место для подсказки
   const main = document.getElementById('main');
   if (tour.box.closest('#main')) { const b = tour.box.getBoundingClientRect(); main.scrollTop += b.top - Math.min(innerHeight * 0.42, Math.max(innerHeight - b.height - 120, 80)); }
@@ -311,8 +316,26 @@ function tourSafe() {
 }
 function tourPlace() {
   if (!tour.on || !tour.box) return;
+  // экран перерисовали после того, как шаг нашёл цель — найти её заново (иначе координаты нулевые и подсказка улетает наверх)
+  if (!tour.box.isConnected || !tour.el?.isConnected) { const st = tour.steps[tour.i], el = st && tourFind(st); if (!el) return; tourBox(el, st); }
   const r = document.getElementById('tour'), b = tour.box.getBoundingClientRect(), pad = 6;
   const W = innerWidth, H = innerHeight;
+  // Кнопки нижней панели: подсветка и подсказка привязаны к самой панели (снизу), без вертикальных координат —
+  // iOS 26 в режиме приложения иногда отдаёт их со сдвигом, и подсказка улетала наверх.
+  const bar = tour.box.closest('.tabbar');
+  document.body.classList.toggle('tour-bar', !!bar);
+  document.querySelectorAll('.tour-hl').forEach(x => { if (x !== tour.box) x.classList.remove('tour-hl'); });
+  if (bar) {
+    tour.box.classList.add('tour-hl');
+    const arrow = r.querySelector('.tour-arrow'), tip = r.querySelector('.tour-tip'), tw = Math.min(W - 32, 420);
+    const cx = Math.min(W - 30, Math.max(30, b.left + b.width / 2));
+    arrow.classList.add('down'); arrow.style.left = cx - 20 + 'px'; arrow.style.top = 'auto'; arrow.style.bottom = 'calc(var(--tabbar-h) + var(--safe-b) + 4px)';
+    tip.style.width = tw + 'px'; tip.style.left = Math.min(W - 16 - tw, Math.max(16, cx - tw / 2)) + 'px';
+    tip.style.top = 'auto'; tip.style.bottom = 'calc(var(--tabbar-h) + var(--safe-b) + 60px)';
+    r.querySelector('.tour-hand').className = 'tour-hand';
+    pinPage(); return;
+  }
+  r.querySelector('.tour-arrow').style.bottom = 'auto';
   Object.assign(r.querySelector('.tour-spot').style, { left: b.left - pad + 'px', top: b.top - pad + 'px', width: b.width + pad * 2 + 'px', height: b.height + pad * 2 + 'px' });
   const arrow = r.querySelector('.tour-arrow'), tip = r.querySelector('.tour-tip');
   const cx = Math.min(W - 30, Math.max(30, b.left + b.width / 2));
@@ -323,6 +346,9 @@ function tourPlace() {
   tip.style.left = Math.min(W - 16 - tw, Math.max(16, cx - tw / 2)) + 'px';
   const th = tip.offsetHeight || 180, [sT, sB] = tourSafe(), safeT = sT + 8, safeB = sB + 8;
   pinPage(); // страница не должна уезжать
+  const lost = b.bottom < 0 || b.top > H || !b.height; // цель вне экрана — не прячем подсказку под «чёлку»
+  r.classList.toggle('lost', lost);
+  if (lost) { tip.style.top = Math.max(safeT, (H - th) / 2) + 'px'; tip.style.bottom = 'auto'; return; }
   if (below) { arrow.style.top = b.bottom + pad + 6 + 'px'; tip.style.top = Math.min(H - safeB - th, b.bottom + pad + 60) + 'px'; }
   else { arrow.style.top = b.top - pad - 54 + 'px'; tip.style.top = Math.max(safeT, b.top - pad - 58 - th) + 'px'; }
   tip.style.bottom = 'auto';
@@ -332,7 +358,8 @@ function tourPlace() {
 function tourEnd(done) {
   const key = tour.key;
   tour.on = false; tour.el = tour.box = null; clearInterval(tour.timer);
-  document.body.classList.remove('touring');
+  document.body.classList.remove('touring', 'tour-bar');
+  document.querySelectorAll('.tour-hl').forEach(x => x.classList.remove('tour-hl'));
   document.getElementById('tour')?.remove();
   pinPage();
   if (key) { tipSeen(key); tour.key = null; tour.steps = TOUR; if (!done) tipsAllOff(); else setTimeout(tipsCheck, 500); return; }
