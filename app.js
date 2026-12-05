@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.8.1';
+const APP_VERSION = '2.8.2';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -159,7 +159,7 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0B0B0D' : '#F2F2EF');
   root.lang = lang();
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyTheme(); render(); }); // карты мышц перерисовать в новой палитре
 // Статичные тексты из index.html (вкладки, таймер отдыха)
 function applyStaticText() {
   const L = { today: ['Сегодня', 'Today'], program: ['Программа', 'Program'], history: ['История', 'History'], progress: ['Прогресс', 'Progress'], settings: ['Настройки', 'Settings'] };

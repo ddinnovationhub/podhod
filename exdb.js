@@ -82,14 +82,20 @@ function mmFigure(view, ox, pri, sec) {
   }
   return out + `<text x="0" y="322" class="t">${view === 'front' ? 'FRONT' : 'BACK'}</text></g>`;
 }
-function muscleSvg(pri = [], sec = [], one) { // one: 'front' | 'back' — одна фигура (миниатюра)
-  const W = one ? 340 : 480;
+// Палитры карты: тёмная — неон на графите; светлая — насыщенный лайм на светло-сером
+const MM_PAL = {
+  dark: { bg0: '#18202b', bg1: '#07090c', grid: '#ffffff', gridO: '.035', d: '#1b2430', dS: '#3a4858', s: '#D4FF3A', sO: '.32', p0: '#E9FF7A', p1: '#B8F000', pS: '#F4FFC2', glow: 4, t: '#5d6b7b' },
+  light: { bg0: '#FFFFFF', bg1: '#E7EAE2', grid: '#0B0B0D', gridO: '.045', d: '#D9DED4', dS: '#AEB6A8', s: '#8CBE00', sO: '.38', p0: '#C6F21A', p1: '#86B800', pS: '#5E8500', glow: 2.5, t: '#9AA294' },
+};
+const mmDark = () => { const t = data.settings.theme; return t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches); };
+function muscleSvg(pri = [], sec = [], one, theme = 'dark') { // one: 'front' | 'back' — одна фигура (миниатюра)
+  const W = one ? 340 : 480, C = MM_PAL[theme];
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 340">
-<defs><radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#18202b"/><stop offset="1" stop-color="#07090c"/></radialGradient>
-<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#ffffff" stroke-opacity=".035"/></pattern>
-<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<linearGradient id="hp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9FF7A"/><stop offset="1" stop-color="#B8F000"/></linearGradient></defs>
-<style>.d{fill:#1b2430;stroke:#3a4858;stroke-width:.8}.s{fill:#D4FF3A;fill-opacity:.32;stroke:#D4FF3A;stroke-opacity:.6;stroke-width:.8}.p{fill:url(#hp);stroke:#F4FFC2;stroke-width:.9;filter:url(#glow)}.t{fill:#5d6b7b;font:600 9px -apple-system,Segoe UI,sans-serif;letter-spacing:2px;text-anchor:middle}</style>
+<defs><radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="${C.bg0}"/><stop offset="1" stop-color="${C.bg1}"/></radialGradient>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="${C.grid}" stroke-opacity="${C.gridO}"/></pattern>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${C.glow}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="hp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.p0}"/><stop offset="1" stop-color="${C.p1}"/></linearGradient></defs>
+<style>.d{fill:${C.d};stroke:${C.dS};stroke-width:.8}.s{fill:${C.s};fill-opacity:${C.sO};stroke:${C.s};stroke-opacity:.7;stroke-width:.8}.p{fill:url(#hp);stroke:${C.pS};stroke-width:.9;filter:url(#glow)}.t{fill:${C.t};font:600 9px -apple-system,Segoe UI,sans-serif;letter-spacing:2px;text-anchor:middle}</style>
 <rect width="${W}" height="340" fill="url(#bg)"/><rect width="${W}" height="340" fill="url(#grid)"/>
 ${one ? mmFigure(one, 170, pri, sec) : mmFigure('front', 140, pri, sec) + mmFigure('back', 340, pri, sec)}</svg>`;
 }
@@ -113,8 +119,8 @@ function mmUri(pri, sec, thumb) {
     const cy = ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 150;
     vb = `65 ${Math.round(Math.max(0, Math.min(130, cy - 105)))} 210 210`;
   }
-  const k = pri.join() + '|' + sec.join() + '|' + (vb || '');
-  if (!mmCache.has(k)) { let svg = muscleSvg(pri, sec, one).replace(/\n/g, ''); if (vb) svg = svg.replace('viewBox="0 0 340 340"', `viewBox="${vb}"`); mmCache.set(k, 'data:image/svg+xml,' + encodeURIComponent(svg)); }
+  const th = mmDark() ? 'dark' : 'light', k = pri.join() + '|' + sec.join() + '|' + (vb || '') + '|' + th;
+  if (!mmCache.has(k)) { let svg = muscleSvg(pri, sec, one, th).replace(/\n/g, ''); if (vb) svg = svg.replace('viewBox="0 0 340 340"', `viewBox="${vb}"`); mmCache.set(k, 'data:image/svg+xml,' + encodeURIComponent(svg)); }
   return mmCache.get(k);
 }
 const MM_NAME = { ch: ['грудь', 'chest'], sh: ['плечи', 'shoulders'], bi: ['бицепс', 'biceps'], tr: ['трицепс', 'triceps'], fa: ['предплечья', 'forearms'], ab: ['пресс', 'abs'], la: ['широчайшие', 'lats'], mb: ['середина спины', 'mid back'], lb: ['поясница', 'lower back'], tp: ['трапеции', 'traps'], qu: ['квадрицепсы', 'quads'], hm: ['бицепс бедра', 'hamstrings'], gl: ['ягодицы', 'glutes'], ca: ['икры', 'calves'], ad: ['приводящие', 'adductors'], abd: ['отводящие', 'abductors'], ne: ['шея', 'neck'] };
