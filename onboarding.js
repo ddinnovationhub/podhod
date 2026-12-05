@@ -273,10 +273,15 @@ function tourGo(i) {
   const el = [...document.querySelectorAll(st.sel)].find(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -2 && r.right <= innerWidth + 2; });
   if (!el) { if (st.optional || i < S.length - 1) return tourGo(i + 1); return tourEnd(true); }
   tour.i = i; tour.el = el; tour.box = st.box ? el.closest(st.box) || el : el;
+  if (tour.box !== el && tour.box.getBoundingClientRect().height > innerHeight * .45) tour.box = el; // большая карточка на маленьком экране — подсвечиваем саму кнопку
   // Прокрутить так, чтобы над целью осталось место для подсказки
   const main = document.getElementById('main');
   if (tour.box.closest('#main')) { const b = tour.box.getBoundingClientRect(); main.scrollTop += b.top - Math.min(innerHeight * 0.42, Math.max(innerHeight - b.height - 120, 80)); }
-  else { const b = tour.box.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight - 60) tour.box.scrollIntoView({ block: 'center' }); }
+  else { // внутри окна или фокус-экрана — прокручиваем только их контейнер (scrollIntoView на iOS сдвигает всю страницу)
+    const sc = tour.box.closest('.sheet-body, #f-scroll');
+    if (sc) { const b = tour.box.getBoundingClientRect(), c = sc.getBoundingClientRect(); if (b.top < c.top + 16 || b.bottom > c.bottom - 16) sc.scrollTop += b.top - c.top - Math.max(16, (c.height - b.height) / 2); }
+  }
+  if (scrollX || scrollY) scrollTo(0, 0);
   const r = tourDom();
   const shown = S.filter(x => !x.if || x.if()).length, at = S.slice(0, i + 1).filter(x => !x.if || x.if()).length;
   r.querySelector('.tour-n').textContent = shown > 1 ? `${at} / ${shown}` : (tour.key ? tr('Подсказка', 'Tip') : '');
@@ -291,6 +296,14 @@ function tourGo(i) {
   ext('haptic', 'light');
   requestAnimationFrame(() => requestAnimationFrame(tourPlace));
 }
+// Отступы «чёлки» и полоски «домой» (iPhone)
+let tourSafeV = null;
+function tourSafe() {
+  if (tourSafeV) return tourSafeV;
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+  document.body.appendChild(d); const cs = getComputedStyle(d); tourSafeV = [parseFloat(cs.paddingTop) || 0, parseFloat(cs.paddingBottom) || 0]; d.remove();
+  return tourSafeV;
+}
 function tourPlace() {
   if (!tour.on || !tour.box) return;
   const r = document.getElementById('tour'), b = tour.box.getBoundingClientRect(), pad = 6;
@@ -303,7 +316,8 @@ function tourPlace() {
   arrow.style.left = cx - 20 + 'px';
   const tw = Math.min(W - 32, 420); tip.style.width = tw + 'px';
   tip.style.left = Math.min(W - 16 - tw, Math.max(16, cx - tw / 2)) + 'px';
-  const th = tip.offsetHeight || 180, safeT = 12, safeB = 12;
+  const th = tip.offsetHeight || 180, [sT, sB] = tourSafe(), safeT = sT + 8, safeB = sB + 8;
+  if (scrollX || scrollY) scrollTo(0, 0); // страница не должна уезжать
   if (below) { arrow.style.top = b.bottom + pad + 6 + 'px'; tip.style.top = Math.min(H - safeB - th, b.bottom + pad + 60) + 'px'; }
   else { arrow.style.top = b.top - pad - 54 + 'px'; tip.style.top = Math.max(safeT, b.top - pad - 58 - th) + 'px'; }
   tip.style.bottom = 'auto';
@@ -315,6 +329,7 @@ function tourEnd(done) {
   tour.on = false; tour.el = tour.box = null; clearInterval(tour.timer);
   document.body.classList.remove('touring');
   document.getElementById('tour')?.remove();
+  if (scrollX || scrollY) scrollTo(0, 0);
   if (key) { tipSeen(key); tour.key = null; tour.steps = TOUR; if (!done) tipsAllOff(); else setTimeout(tipsCheck, 500); return; }
   onbMark();
   ui.tab = 'today'; ui.modals = []; render(); $('#main').scrollTo(0, 0);
