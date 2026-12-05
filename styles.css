@@ -641,4 +641,51 @@ body.touring .tabbar { z-index: 10; }
 .wd.fut { opacity: .35; }
 .wd em { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 3px; }
 .wd em i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent-ink); }
+/* Фото упражнений */
+.row .thumb { width: 52px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; background: var(--surface-2); }
+.row .add-ic { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
+.row .add-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.ex-photo { position: relative; height: 170px; border-radius: var(--radius-sm); background: var(--surface-2) center / cover no-repeat; margin-bottom: 14px; display: flex; align-items: flex-end; justify-content: flex-end; padding: 10px; overflow: hidden; }
+.ex-photo::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.45), transparent 60%); }
+.ex-photo .btn { position: relative; background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+/* ---------- Фокус-режим тренировки ---------- */
+.focus {
+  --bg: #0B0B0D; --surface: rgba(22, 22, 26, .74); --surface-2: rgba(255, 255, 255, .09); --surface-3: rgba(255, 255, 255, .16);
+  --line: rgba(255, 255, 255, .12); --text: #F5F5F7; --muted: rgba(245, 245, 247, .66); --faint: rgba(245, 245, 247, .4); --accent-text: #D4FF3A;
+  --gutter: max(16px, calc((100vw - 568px) / 2));
+  position: fixed; left: 0; right: 0; top: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); z-index: 9;
+  background: #0B0B0D; color: var(--text); overflow: hidden; will-change: transform;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55); color-scheme: dark;
+}
+.f-bg { position: absolute; inset: -40px; background: #111 center / cover no-repeat; filter: blur(36px) saturate(1.3) brightness(.55); }
+.f-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(11,11,13,.35), rgba(11,11,13,.55) 45%, rgba(11,11,13,.9)); }
+.f-scroll { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: calc(var(--safe-t) + 6px) var(--gutter) 110px; display: flex; flex-direction: column; }
+.f-grab { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: rgba(255,255,255,.8); font: inherit; font-size: 12px; font-weight: 600; padding: 4px 0 8px; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.f-grab i { width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.75); }
+.f-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.85); text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.f-clock { font-variant-numeric: tabular-nums; }
+.f-photo { flex: none; aspect-ratio: 16 / 10; margin: 10px calc(-1 * var(--gutter)) -34px; background: #111 center / cover no-repeat; -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent); mask-image: linear-gradient(to bottom, #000 62%, transparent); }
+@media (min-width: 600px) { .f-photo { margin-left: 0; margin-right: 0; border-radius: 22px 22px 0 0; } }
+.f-card { position: relative; }
+.f-card .card.ex { background: var(--surface); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); border: 1px solid var(--line); margin: 0; }
+.f-card .ex-name { font-size: 24px; letter-spacing: -.02em; }
+.f-card.swap { animation: rise .3s ease; }
+.f-next { margin-top: 12px; }
+.btn.glass { background: rgba(255,255,255,.12); color: #fff; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+body.f-pulling .f-grab span { opacity: .4; }
+body.f-armed .f-grab span { opacity: 1; color: var(--accent); }
+body.f-armed .f-grab i { background: var(--accent); }
+/* Список-обзор */
+.fx-list { display: flex; flex-direction: column; gap: 8px; }
+.fx-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); text-align: left; color: var(--text); font: inherit; }
+.fx-row .thumb { width: 64px; height: 48px; border-radius: 10px; object-fit: cover; flex: none; background: var(--surface-2); }
+.fx-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fx-row b { font-size: 15.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fx-row .grow span { font-size: 12.5px; color: var(--muted); }
+.fx-row.cur { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.fx-row.done { opacity: .6; }
+.fx-row:active { transform: scale(.985); }
+.fx-dots { display: flex; gap: 3px; flex: none; }
+.fx-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
+.fx-dots i.on { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }

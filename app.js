@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.7.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -47,7 +47,7 @@ const plEn = (n, one, many) => Math.abs(n) === 1 ? one : many;
 // pl(n, ['подход','подхода','подходов'], ['set','sets'])
 const pl = (n, ru, en) => isEn() ? plEn(n, en[0], en[1]) : plural(n, ru);
 const groupName = g => isEn() ? (GROUP_EN[g] || g) : g;
-const nameOf = e => !e ? tr('Удалённое упражнение', 'Deleted exercise') : isEn() && LIB_EN[e.name] ? LIB_EN[e.name] : e.name;
+const nameOf = e => !e ? tr('Удалённое упражнение', 'Deleted exercise') : isEn() && (LIB_EN[e.name] || e.en) ? (LIB_EN[e.name] || e.en) : e.name;
 
 const ICON = {
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -281,6 +281,7 @@ function render() {
     t.classList.toggle('live', t.dataset.tab === 'today' && !!data.active);
   });
   renderModal();
+  ext('renderFocus');
   tick();
 }
 
@@ -452,7 +453,7 @@ function viewActive() {
       <div class="progress-bar"><i class="wprog-fill" style="width:${g.pct}%"></i></div>
       ${a.items.length ? `<button class="brief-link" data-action="brief" data-src="active">📋 ${tr('Брифинг по упражнениям', 'Exercise briefing')}${ext('deloadOn') ? ` · <span class="chip-dl">${tr('разгрузка', 'deload')}</span>` : ''} ${ICON.chev}</button>` : ''}
     </section>
-    ${a.items.length ? a.items.map(exCard).join('') : `<div class="empty"><div class="big">🏋️</div><h3>${tr('Пустая тренировка', 'Empty workout')}</h3>${tr('Добавьте первое упражнение', 'Add your first exercise')}</div>`}
+    ${a.items.length ? (typeof focusOn === 'function' && focusOn() ? focusList() : a.items.map(exCard).join('')) : `<div class="empty"><div class="big">🏋️</div><h3>${tr('Пустая тренировка', 'Empty workout')}</h3>${tr('Добавьте первое упражнение', 'Add your first exercise')}</div>`}
     <div class="spacer"></div>
     <button class="btn block ghost" data-action="pick" data-ctx="active">${ICON.plus} ${tr('Добавить упражнение', 'Add exercise')}</button>
     <div class="spacer"></div>
@@ -649,6 +650,10 @@ function viewSettings() {
     <div class="field" style="margin:0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Таймер отдыха', 'Rest timer')}</span>
       <div class="seg">${[60, 90, 120, 150, 180, 240].map(v => `<button class="${s.rest === v ? 'on' : ''}" data-action="set-rest" data-v="${v}">${fmtClock(v * 1000)}</button>`).join('')}</div>
     </div>
+    <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Вид тренировки', 'Workout view')}</span>
+      <div class="seg">${[[true, 'Фокус', 'Focus'], [false, 'Список', 'List']].map(([v, ru, en]) => `<button class="${(typeof focusOn === 'function' ? focusOn() : true) === v ? 'on' : ''}" data-action="set-focus" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
+      <p class="muted small" style="margin:8px 4px 0">${tr('Фокус: одно упражнение на весь экран с фото; потяните вниз — список всех упражнений.', 'Focus: one exercise full-screen with a photo; pull down for the list of all exercises.')}</p>
+    </div>
     <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Звук: отсчёт 5 секунд и сигнал', 'Sound: 5-second countdown and alert')}</span>
       <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${soundOn() === v ? 'on' : ''}" data-action="set-sound" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
       <button class="btn block" style="margin-top:10px" data-action="test-sound">🔊 ${tr('Проверить звук', 'Test sound')}</button>${ext('diagNote', 'sound')}
@@ -737,7 +742,8 @@ const modalViews = {
     const shown = m.id ? nameOf(e) : e.name;
     return {
       title: m.id ? tr('Упражнение', 'Exercise') : tr('Новое упражнение', 'New exercise'),
-      body: `<label class="field"><span>${tr('Название', 'Name')}</span><input class="input" id="ef-name" value="${esc(shown)}" autocomplete="off"></label>
+      body: `${m.id ? `<div class="ex-photo" style="background-image:url('${ext('exImg', e)}')"><button class="btn sm" data-action="ex-photo" data-id="${m.id}">📷 ${tr('Сменить фото', 'Change photo')}</button></div>` : ''}
+        <label class="field"><span>${tr('Название', 'Name')}</span><input class="input" id="ef-name" value="${esc(shown)}" autocomplete="off"></label>
         <label class="field"><span>${tr('Группа мышц', 'Muscle group')}</span><select class="select" id="ef-group">${GROUPS.map(g => `<option ${g === e.group ? 'selected' : ''} value="${g}">${groupName(g)}</option>`).join('')}</select></label>
         ${m.id ? `<div class="field"><span>${tr('Как вводить вес', 'How you enter weight')}</span><button class="btn block ghost" data-action="load-open" data-id="${m.id}">${esc(loadLabel(loadOf(m.id)))} ${ICON.chev}</button></div>` : ''}
         <button class="btn primary block" data-action="save-ex" data-id="${m.id || ''}">${tr('Сохранить', 'Save')}</button>
@@ -873,25 +879,28 @@ function reviewCard(rv) {
   </div>`;
 }
 
+const thumb = e => { const src = ext('exImg', e); return src ? `<img class="thumb" src="${src}" loading="lazy" alt="">` : ''; };
 function pickList(q) {
   const ql = q.trim().toLowerCase();
   const m = ui.modals[ui.modals.length - 1];
   const wed = ui.modals.find(x => x.type === 'wedit');
   const already = new Set(m?.ctx === 'active' ? data.active?.items.map(i => i.exId) : m?.ctx === 'wedit' ? (wed?.d.items || []).map(i => i.exId) : (dayById(m?.dayId)?.items || []).map(i => i.exId));
-  const list = data.exercises.filter(e => !ql || matches(e.name, ql) || matches(nameOf(e), ql));
+  const list = data.exercises.filter(e => !ql || matches(e.name, ql) || matches(nameOf(e), ql) || norm(groupName(e.group)).startsWith(norm(ql)) || norm(e.group).startsWith(norm(ql)));
   const exact = data.exercises.some(e => norm(e.name) === norm(ql) || norm(nameOf(e)) === norm(ql));
   let html = '';
-  if (ql && !exact) html += `<button class="card tap" style="margin-bottom:12px" data-action="pick-new" data-name="${esc(q.trim())}"><b class="link">${ICON.plus.replace('<svg', '<svg style="display:inline;width:16px;height:16px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2.4"')} ${tr(`Создать «${esc(q.trim())}»`, `Create “${esc(q.trim())}”`)}</b></button>`;
   const byG = GROUPS.map(g => [g, list.filter(e => e.group === g)]).filter(([, l]) => l.length);
   if (!byG.length && !ql) return `<div class="empty">${tr('Нет упражнений', 'No exercises')}</div>`;
-  html += `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => `<button class="row" data-action="pick-add" data-id="${e.id}"><div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${already.has(e.id) ? `<span class="chip accent">${tr('добавлено', 'added')}</span>` : ICON.plus.replace('<svg', '<svg class="chev"')}</button>`).join('')}`).join('')}</div>`;
+  if (byG.length) html += `${ql ? `<div class="group-label">${tr('Мои упражнения', 'My exercises')}</div>` : ''}<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => `<button class="row" data-action="pick-add" data-id="${e.id}">${thumb(e)}<div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${already.has(e.id) ? `<span class="chip accent">${tr('добавлено', 'added')}</span>` : ICON.plus.replace('<svg', '<svg class="chev"')}</button>`).join('')}`).join('')}</div>`;
+  if (ql) html += ext('exdbSection', q, 'pick');
+  if (ql && !exact) html += `<button class="card tap" style="margin-top:12px" data-action="pick-new" data-name="${esc(q.trim())}"><b class="link">${ICON.plus.replace('<svg', '<svg style="display:inline;width:16px;height:16px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2.4"')} ${tr(`Создать «${esc(q.trim())}»`, `Create “${esc(q.trim())}”`)}</b></button>`;
   return html;
 }
 function libList(q) {
   const ql = q.trim().toLowerCase();
-  const list = data.exercises.filter(e => !ql || matches(e.name, ql) || matches(nameOf(e), ql));
+  const list = data.exercises.filter(e => !ql || matches(e.name, ql) || matches(nameOf(e), ql) || norm(groupName(e.group)).startsWith(norm(ql)));
   const byG = GROUPS.map(g => [g, list.filter(e => e.group === g)]).filter(([, l]) => l.length);
-  return byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => `<button class="row" data-action="open-ex" data-id="${e.id}"><div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${ICON.chev}</button>`).join('')}`).join('')}</div>` : `<div class="empty">${tr('Ничего не найдено', 'Nothing found')}</div>`;
+  if (ql) return (byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => `<button class="row" data-action="open-ex" data-id="${e.id}">${thumb(e)}<div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${ICON.chev}</button>`).join('')}`).join('')}</div>` : '') + ext('exdbSection', q, 'lib');
+  return byG.length ? `<div class="list">${byG.map(([g, l]) => `<div class="group-label">${groupName(g)}</div>${l.map(e => `<button class="row" data-action="open-ex" data-id="${e.id}">${thumb(e)}<div class="grow"><div class="title">${esc(nameOf(e))}</div></div>${ICON.chev}</button>`).join('')}`).join('')}</div>` : `<div class="empty">${tr('Ничего не найдено', 'Nothing found')}</div>`;
 }
 
 /* ---------------- Workout actions ---------------- */
@@ -899,6 +908,7 @@ function startWorkout(dayId) {
   if (data.active) { ui.tab = 'today'; render(); return; }
   const d = dayId ? dayById(dayId) : null;
   const h = new Date().getHours();
+  ui.fOpen = true; ui.fIdx = undefined;
   data.active = {
     id: uid(), dayId: d?.id || null, start: Date.now(), restEnd: 0, restTotal: 0,
     name: d ? dayTitle(d) : (h < 12 ? tr('Утренняя тренировка', 'Morning workout') : h < 18 ? tr('Дневная тренировка', 'Afternoon workout') : tr('Вечерняя тренировка', 'Evening workout')),
@@ -1153,7 +1163,7 @@ window.addEventListener('online', processQueue);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
-  const { action, id } = el.dataset;
+  const { action } = el.dataset; let id = el.dataset.id;
   const i = +el.dataset.i, j = +el.dataset.j;
   const a = data.active;
   const top = ui.modals[ui.modals.length - 1];
@@ -1195,6 +1205,13 @@ document.addEventListener('click', e => {
     case 'rest-skip': if (a) { a.restEnd = 0; restAlerted = 0; save(); tick(); } break;
 
     case 'pick': openModal({ type: 'picker', ctx: el.dataset.ctx, dayId: top?.type === 'day' ? top.id : null }); break;
+    case 'exdb-add': {
+      const ex = ext('exdbCreate', el.dataset.db); if (!ex) break;
+      ext('haptic', 'light');
+      if (el.dataset.mode === 'lib') { toast(tr('Добавлено в библиотеку', 'Added to your library')); ext('exdbRefresh'); break; }
+      id = ex.id;
+    } // → дальше как обычный выбор из списка
+    // falls through
     case 'pick-add': {
       if (top.ctx === 'active') {
         if (!a.items.some(it => it.exId === id)) { const fromDay = dayById(a.dayId)?.items.find(x => x.exId === id); a.items.push(newItem(id, fromDay)); }
@@ -1220,7 +1237,7 @@ document.addEventListener('click', e => {
       if (id && name === nameOf(exById(id))) name = exById(id).name; // переведённое название не меняем
       if (!name) { toast(tr('Введите название', 'Enter a name')); return; }
       if (data.exercises.some(x => x.name.toLowerCase() === name.toLowerCase() && x.id !== id)) { toast(tr('Такое упражнение уже есть', 'This exercise already exists')); return; }
-      if (id) { Object.assign(exById(id), { name, group }); save(); closeModal(); render(); break; }
+      if (id) { const ex = exById(id); if (ex.name !== name) delete ex.en; Object.assign(ex, { name, group }); save(); closeModal(); render(); break; }
       const ex = { id: uid(), name, group }; data.exercises.push(ex); save();
       closeModal();
       const p = ui.modals[ui.modals.length - 1];
