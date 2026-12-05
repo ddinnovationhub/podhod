@@ -132,7 +132,7 @@ Object.assign(modalViews, {
   onb(m) { return { title: m.pre === 'lang' ? 'Язык · Language' : m.pre === 'acct' ? tr('Аккаунт', 'Account') : tr('Знакомство', 'Welcome'), body: onbBody(m) }; },
   aihelp(m) {
     return { title: tr('Как подключить ИИ', 'How to connect AI'), full: true, body: aihelpBody(m),
-      after() { if (m.sec && !m.scrolled) { m.scrolled = true; setTimeout(() => document.getElementById('aih-' + m.sec)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); } } };
+      after() { if (m.sec && !m.scrolled) { m.scrolled = true; setTimeout(() => scrollToEl(document.getElementById('aih-' + m.sec), 'start', true), 60); } } };
   },
 });
 
@@ -286,7 +286,7 @@ function tourGo(i) {
     const sc = tour.box.closest('.sheet-body, #f-scroll');
     if (sc) { const b = tour.box.getBoundingClientRect(), c = sc.getBoundingClientRect(); if (b.top < c.top + 16 || b.bottom > c.bottom - 16) sc.scrollTop += b.top - c.top - Math.max(16, (c.height - b.height) / 2); }
   }
-  if (scrollX || scrollY) scrollTo(0, 0);
+  pinPage();
   const r = tourDom();
   const shown = S.filter(x => !x.if || x.if()).length, at = S.slice(0, i + 1).filter(x => !x.if || x.if()).length;
   r.querySelector('.tour-n').textContent = shown > 1 ? `${at} / ${shown}` : (tour.key ? tr('Подсказка', 'Tip') : '');
@@ -322,7 +322,7 @@ function tourPlace() {
   const tw = Math.min(W - 32, 420); tip.style.width = tw + 'px';
   tip.style.left = Math.min(W - 16 - tw, Math.max(16, cx - tw / 2)) + 'px';
   const th = tip.offsetHeight || 180, [sT, sB] = tourSafe(), safeT = sT + 8, safeB = sB + 8;
-  if (scrollX || scrollY) scrollTo(0, 0); // страница не должна уезжать
+  pinPage(); // страница не должна уезжать
   if (below) { arrow.style.top = b.bottom + pad + 6 + 'px'; tip.style.top = Math.min(H - safeB - th, b.bottom + pad + 60) + 'px'; }
   else { arrow.style.top = b.top - pad - 54 + 'px'; tip.style.top = Math.max(safeT, b.top - pad - 58 - th) + 'px'; }
   tip.style.bottom = 'auto';
@@ -334,7 +334,7 @@ function tourEnd(done) {
   tour.on = false; tour.el = tour.box = null; clearInterval(tour.timer);
   document.body.classList.remove('touring');
   document.getElementById('tour')?.remove();
-  if (scrollX || scrollY) scrollTo(0, 0);
+  pinPage();
   if (key) { tipSeen(key); tour.key = null; tour.steps = TOUR; if (!done) tipsAllOff(); else setTimeout(tipsCheck, 500); return; }
   onbMark();
   ui.tab = 'today'; ui.modals = []; render(); $('#main').scrollTo(0, 0);
@@ -349,7 +349,7 @@ function gotoSettings(sel) {
   setTimeout(() => {
     const el = document.querySelector(sel) || document.querySelector('[data-action^=cloud-]');
     if (!el) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    scrollToEl(el, 'center', true);
     const box = el.closest('.card') || el; box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
     if (el.matches('input')) setTimeout(() => el.focus({ preventScroll: true }), 350);
   }, 60);

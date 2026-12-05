@@ -96,7 +96,7 @@ function focusCollapse() {
   const row = document.getElementById('fxr-' + i);
   const done = () => { ui.fOpen = false; renderFocus(); ext('haptic', 'light'); };
   if (!el || fReduced() || !row) return done();
-  row.scrollIntoView({ block: 'center' });
+  scrollToEl(row);
   const r = row.getBoundingClientRect();
   el.style.transformOrigin = '0 0';
   el.style.transition = 'transform .34s cubic-bezier(.3,.8,.3,1), border-radius .34s, opacity .34s';

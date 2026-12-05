@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.12.2';
+const APP_VERSION = '2.12.3';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -1484,6 +1484,22 @@ function importData(file) {
 /* ---------------- Toast ---------------- */
 let toastT;
 // Короткое сообщение — «таблетка»; длинное — карточка с выравниванием влево и временем показа по длине текста. Тап — закрыть.
+/* Прокрутить к элементу только его собственный контейнер (окно, фокус-экран, вкладка).
+   scrollIntoView на iOS заодно сдвигает всю страницу — фиксированные панели уезжают вверх. */
+function scrollToEl(el, where = 'center', smooth = false) {
+  const sc = el?.closest('.sheet-body, #f-scroll, #main'); if (!sc) return;
+  const b = el.getBoundingClientRect(), c = sc.getBoundingClientRect();
+  const off = where === 'start' ? b.top - c.top - 12 : b.top - c.top - (c.height - b.height) / 2;
+  sc.scrollTo({ top: sc.scrollTop + off, behavior: smooth ? 'smooth' : 'auto' });
+}
+// Сама страница никогда не прокручивается (всё живёт во внутренних контейнерах) — вернуть, если её сдвинули
+function pinPage() {
+  if (document.activeElement?.matches('input, textarea, select')) return; // клавиатура iOS двигает страницу сама
+  for (const e of [document.documentElement, document.body]) if (e.scrollTop || e.scrollLeft) { e.scrollTop = 0; e.scrollLeft = 0; }
+  if (scrollX || scrollY) scrollTo(0, 0);
+}
+document.addEventListener('scroll', e => { if (e.target === document || e.target === document.body || e.target === document.documentElement) pinPage(); }, true);
+addEventListener('focusout', () => setTimeout(pinPage, 300));
 function toast(msg) {
   const t = $('#toast'); msg = String(msg); t.textContent = msg;
   t.classList.remove('long'); if (t.offsetHeight > 52) t.classList.add('long'); // больше одной строки → карточка
@@ -1495,7 +1511,19 @@ document.addEventListener('click', e => { if (e.target.id === 'toast') { clearTi
 /* ---------------- Boot ---------------- */
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (ui.tab === 'settings') render(); });
 window.addEventListener('appinstalled', () => { installEvt = null; toast(tr('Приложение установлено', 'App installed')); });
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Обновления: при возврате в приложение проверяем новую версию; когда она установилась —
+// перезагружаемся сами, но не посреди ввода и не при открытом окне (данные всё равно в памяти телефона)
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const hadSW = !!navigator.serviceWorker.controller;
+  let swReg = null, swNew = false;
+  navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
+  const swReload = () => {
+    if (!swNew || document.activeElement?.matches('input, textarea, select') || ui.modals.length || document.getElementById('tour')) return;
+    swNew = false; location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) { swNew = true; swReload(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { swReg?.update().catch(() => {}); swReload(); } });
+}
 try { navigator.storage?.persist?.(); } catch {}
 applyTheme();
 applyStaticText();
