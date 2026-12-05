@@ -598,7 +598,7 @@ body.touring .tabbar { z-index: 10; }
 .tour-spot { transition: width .3s ease, height .3s ease; }
 .cellw { position: relative; display: block; min-width: 0; }
 .cellw .cell { width: 100%; }
-.cellw.has .cell { padding-bottom: 12px; }
+.cellw.has:has(.tot:not(:empty)) .cell { padding-bottom: 12px; } /* отступ только когда есть подпись «= итог» */
 .cellw .tot { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 10px; font-weight: 600; color: var(--muted); pointer-events: none; }
 .chip.load { border: 0; cursor: pointer; }
 .chip.load.on { background: var(--accent-soft); color: var(--accent-text); }
@@ -648,20 +648,19 @@ body.touring .tabbar { z-index: 10; }
 .ex-photo { aspect-ratio: 480 / 340; border-radius: var(--radius-sm); background: #07090c center / cover no-repeat; margin-bottom: 14px; }
 /* ---------- Фокус-режим тренировки ---------- */
 .focus {
-  --bg: #0B0B0D; --surface: rgba(22, 22, 26, .74); --surface-2: rgba(255, 255, 255, .09); --surface-3: rgba(255, 255, 255, .16);
-  --line: rgba(255, 255, 255, .12); --text: #F5F5F7; --muted: rgba(245, 245, 247, .66); --faint: rgba(245, 245, 247, .4); --accent-text: #D4FF3A;
   --gutter: max(16px, calc((100vw - 568px) / 2));
   position: fixed; left: 0; right: 0; top: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); z-index: 9;
-  background: #0B0B0D; color: var(--text); overflow: hidden; will-change: transform;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, .55); color-scheme: dark;
+  background: var(--bg); color: var(--text); overflow: hidden; will-change: transform;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .35);
+  --f-glow: #1a2230; /* фон следует теме приложения; тёмная только карточка с картой мышц */
 }
-.f-bg { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 0%, #1a2230 0%, #0B0B0D 60%); }
+.f-bg { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 0%, var(--f-glow) 0%, var(--bg) 60%); }
 .f-scroll { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: calc(var(--safe-t) + 6px) var(--gutter) 110px; display: flex; flex-direction: column; }
 .f-grab { display: flex; justify-content: center; padding: 2px 0 10px; }
-.f-grab i { width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.35); transition: background .2s; }
-.f-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.85); text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.f-grab i { width: 40px; height: 5px; border-radius: 3px; background: var(--surface-3); transition: background .2s; }
+.f-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .f-clock { font-variant-numeric: tabular-nums; }
-.f-hero { position: relative; flex: none; aspect-ratio: 480 / 340; margin: 10px 0 12px; border-radius: 26px; overflow: hidden; background: #07090c center / cover no-repeat; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+.f-hero { position: relative; flex: none; aspect-ratio: 480 / 340; margin: 10px 0 12px; border-radius: 26px; overflow: hidden; background: #07090c center / cover no-repeat; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 50px rgba(0,0,0,.28); }
 .f-hero::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(to bottom, transparent, rgba(5,7,10,.88)); pointer-events: none; }
 .f-x { position: absolute; top: 12px; right: 12px; z-index: 1; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.14); color: #fff; backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); }
 .f-x svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2.4; fill: none; stroke-linecap: round; }
@@ -670,11 +669,11 @@ body.touring .tabbar { z-index: 10; }
 .f-title h2 { margin: 0; font-size: clamp(22px, 6.6vw, 30px); line-height: 1.05; font-weight: 800; font-style: italic; letter-spacing: -.02em; text-shadow: 0 2px 12px rgba(0,0,0,.6); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .f-title span { display: block; margin-top: 5px; font-size: 12.5px; font-weight: 600; color: #D4FF3A; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .f-card { position: relative; }
-.f-card .card.ex { background: var(--surface); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); border: 1px solid var(--line); margin: 0; }
+.f-card .card.ex { background: var(--surface); border: 1px solid var(--line); margin: 0; }
 .f-card .ex-name { display: none; }
 .f-card.swap { animation: rise .3s ease; }
 .f-next { margin-top: 12px; }
-.btn.glass { background: rgba(255,255,255,.12); color: #fff; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.btn.glass { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
 body.f-armed .f-grab i { background: var(--accent); }
 /* Список-обзор */
 .fx-list { display: flex; flex-direction: column; gap: 8px; }
@@ -689,4 +688,6 @@ body.f-armed .f-grab i { background: var(--accent); }
 .fx-dots { display: flex; gap: 3px; flex: none; }
 .fx-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
 .fx-dots i.on { background: var(--accent); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .focus { --f-glow: #E6EBDD; } }
+:root[data-theme="light"] .focus { --f-glow: #E6EBDD; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }
