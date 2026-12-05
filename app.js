@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.2';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -604,11 +604,11 @@ function viewSettings() {
     </div>
     <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Звук: отсчёт 5 секунд и сигнал', 'Sound: 5-second countdown and alert')}</span>
       <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${soundOn() === v ? 'on' : ''}" data-action="set-sound" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
-      <button class="btn block" style="margin-top:10px" data-action="test-sound">🔊 ${tr('Проверить звук', 'Test sound')}</button>
+      <button class="btn block" style="margin-top:10px" data-action="test-sound">🔊 ${tr('Проверить звук', 'Test sound')}</button>${ext('diagNote', 'sound')}
     </div>
     <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Вибрация (тактильный отклик)', 'Haptic feedback')}</span>
       <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${(s.haptics !== false) === v ? 'on' : ''}" data-action="set-haptics" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
-      <button class="btn block" style="margin-top:10px" data-action="test-haptic">📳 ${tr('Проверить вибрацию', 'Test vibration')}</button>
+      <button class="btn block" style="margin-top:10px" data-action="test-haptic">📳 ${tr('Проверить вибрацию', 'Test vibration')}</button>${ext('diagNote', 'haptic')}
     </div>
   </div>
 
@@ -1112,7 +1112,7 @@ document.addEventListener('click', e => {
   const top = ui.modals[ui.modals.length - 1];
 
   switch (action) {
-    case 'tab': ui.tab = el.dataset.tab; ui.modals = []; render(); $('#main').scrollTo(0, 0); break;
+    case 'tab': ui.tab = el.dataset.tab; ui.modals = []; ui.diag = null; render(); $('#main').scrollTo(0, 0); break;
     case 'close': closeModal(); break;
     case 'goto-settings': ui.modals = []; ui.tab = 'settings'; render(); break;
 
@@ -1242,8 +1242,12 @@ document.addEventListener('click', e => {
       unlockAudio(); if (!soundOn()) { toast(tr('Звук выключен', 'Sound is off')); break; }
       [5, 4, 3, 2, 1].forEach((n, k) => setTimeout(() => countBeep(n), k * 1000)); setTimeout(beep, 5000);
       const st = actx ? actx.state : 'none', ses = !!navigator.audioSession;
-      toast(st === 'running' ? (ses ? tr('Звук включён. Если тихо — прибавьте громкость кнопками сбоку', 'Audio is on. If silent, turn the volume up with the side buttons') : tr('Если тихо — выключите режим «Без звука» (старая iOS не умеет его обходить)', 'If silent, turn off silent mode (older iOS cannot bypass it)'))
-        : tr(`Звук заблокирован системой (${st}). Закройте и откройте приложение`, `Audio is blocked by the system (${st}). Close and reopen the app`)); break;
+      toast(tr('🔊 Проигрываю сигнал…', '🔊 Playing the alert…'));
+      ext('setDiag', 'sound', st === 'running'
+        ? (ses ? tr('<b>Не слышно?</b> Прибавьте громкость кнопками сбоку.', '<b>Can’t hear it?</b> Turn the volume up with the side buttons.')
+               : tr('<b>Не слышно?</b> Выключите режим «Без звука» — эта версия iOS не умеет его обходить.', '<b>Can’t hear it?</b> Turn off silent mode — this iOS version cannot bypass it.'))
+        : tr(`<b>Звук заблокирован системой</b> (${st}). Закройте приложение и откройте снова.`, `<b>Audio is blocked by the system</b> (${st}). Close the app and open it again.`), st === 'running' ? 'info' : 'warn');
+      break;
     }
     case 'set-theme': data.settings.theme = el.dataset.v; save(); applyTheme(); render(); break;
     case 'set-lang': data.settings.lang = el.dataset.v; save(); applyTheme(); applyStaticText(); render(); break;
@@ -1372,7 +1376,13 @@ function importData(file) {
 
 /* ---------------- Toast ---------------- */
 let toastT;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+// Короткое сообщение — «таблетка»; длинное — карточка с выравниванием влево и временем показа по длине текста. Тап — закрыть.
+function toast(msg) {
+  const t = $('#toast'); msg = String(msg); t.textContent = msg;
+  t.classList.toggle('long', msg.length > 38); t.classList.add('show'); clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), Math.min(7000, 2200 + msg.length * 45));
+}
+document.addEventListener('click', e => { if (e.target.id === 'toast') { clearTimeout(toastT); e.target.classList.remove('show'); } });
 
 /* ---------------- Boot ---------------- */
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (ui.tab === 'settings') render(); });

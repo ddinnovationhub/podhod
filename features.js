@@ -56,13 +56,21 @@ function haptic(kind = 'light') {
     for (let k = 1; k < n; k++) setTimeout(hapTick, k * 120);
   } catch {}
 }
+// Результат проверки — карточкой под кнопкой в Настройках (длинный текст в тосте читается плохо)
+function setDiag(k, text, tone = 'info') { ui.diag = { k, text, tone }; if (ui.tab === 'settings') render(); }
+function diagNote(k) {
+  const d = ui.diag; if (!d || d.k !== k) return '';
+  return `<div class="note diag ${d.tone}" role="status">${d.text}</div>`;
+}
 function testHaptic() {
   if (!hapticsOn()) return toast(tr('Вибрация выключена', 'Haptics are off'));
   haptic('success');
-  if (!isIOS()) return toast(navigator.vibrate ? tr('Должно было вжикнуть', 'You should have felt it') : tr('Браузер не поддерживает вибрацию', 'This browser does not support vibration'));
-  toast(switchHaptics()
-    ? tr('Должно было «тикнуть». На iPhone отклик есть при нажатии кнопок (отметка подхода, переключатели, основные кнопки); в конце отдыха iOS вибрировать не даёт. Если тика нет — проверьте Настройки → Звуки и тактильные сигналы → Системные тактильные сигналы', 'You should feel a tick. On iPhone, haptics fire when you tap buttons (set check, toggles, main buttons); iOS does not allow vibration at the end of rest. If there is no tick, check Settings → Sounds & Haptics → System Haptics')
-    : tr(`Вибрация из браузера доступна с iOS 18${iosVer() ? `, у вас iOS ${iosVer()}` : ''} — обновите iPhone`, `Browser haptics need iOS 18${iosVer() ? `, you have iOS ${iosVer()}` : ''} — please update`));
+  if (!isIOS()) return setDiag('haptic', navigator.vibrate ? tr('Телефон должен был коротко завибрировать.', 'Your phone should have vibrated briefly.') : tr('Этот браузер не поддерживает вибрацию.', 'This browser does not support vibration.'), navigator.vibrate ? 'ok' : 'warn');
+  if (!switchHaptics()) return setDiag('haptic', tr(`Вибрация из браузера работает с <b>iOS 18</b>${iosVer() ? ` (у вас iOS ${iosVer()})` : ''}. Обновите iPhone.`, `Browser haptics need <b>iOS 18</b>${iosVer() ? ` (you have iOS ${iosVer()})` : ''}. Please update your iPhone.`), 'warn');
+  toast(tr('📳 Тик отправлен', '📳 Haptic sent'));
+  setDiag('haptic', tr(
+    '<b>Не почувствовали?</b> Включите: Настройки iPhone → Звуки и тактильные сигналы → <b>Системные тактильные сигналы</b>.<br>Отклик срабатывает при нажатии кнопок. В конце отдыха iOS вибрировать не разрешает — для этого включите уведомления.',
+    '<b>Didn’t feel it?</b> Turn on: iPhone Settings → Sounds & Haptics → <b>System Haptics</b>.<br>Haptics fire when you tap buttons. iOS does not allow vibration at the end of rest — turn on notifications for that.'));
 }
 
 /* ---------------- Анимации ---------------- */
