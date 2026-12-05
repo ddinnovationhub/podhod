@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -606,6 +606,7 @@ function viewSettings() {
     </div>
     <div class="field" style="margin:14px 0 0"><span class="muted small" style="display:block;margin:0 4px 8px;font-weight:600">${tr('Вибрация (тактильный отклик)', 'Haptic feedback')}</span>
       <div class="seg">${[[true, 'Вкл', 'On'], [false, 'Выкл', 'Off']].map(([v, ru, en]) => `<button class="${(s.haptics !== false) === v ? 'on' : ''}" data-action="set-haptics" data-v="${v}">${tr(ru, en)}</button>`).join('')}</div>
+      <button class="btn block" style="margin-top:10px" data-action="test-haptic">📳 ${tr('Проверить вибрацию', 'Test vibration')}</button>
     </div>
   </div>
 
@@ -891,9 +892,24 @@ function finishWorkout() {
 
 /* ---------------- Rest timer ---------------- */
 let actx = null, restAlerted = 0, restCount = 0, lastEta = 0;
-function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }
-// iOS разрешает звук только после касания — «будим» аудио при любом тапе во время тренировки
-document.addEventListener('touchend', () => { if (data.active && soundOn()) unlockAudio(); }, { passive: true });
+// iOS: звук Web Audio молчит, пока (1) контекст не «разбужен» касанием и (2) включён беззвучный режим.
+// (2) обходим через Audio Session API (Safari 17+): тип 'transient' — короткие сигналы поверх музыки, без учёта переключателя «Без звука».
+let audioArmed = false;
+function audioSessionType(t) { try { if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch {} }
+function unlockAudio() {
+  if (!soundOn()) return;
+  try {
+    audioSessionType('transient');
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state !== 'running') actx.resume();   // 'suspended' и iOS-овское 'interrupted'
+    if (!audioArmed) { // пустой буфер внутри жеста — классическая «разблокировка» iOS
+      const src = actx.createBufferSource(); src.buffer = actx.createBuffer(1, 1, 22050); src.connect(actx.destination); src.start(0); audioArmed = true;
+    }
+  } catch {}
+}
+// «Будим» аудио при любом касании (после сворачивания iOS снова его усыпляет)
+['touchend', 'click'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (document.hidden) audioArmed = false; });
 // Короткий тон через Web Audio (без файлов)
 function tone(freq, start, dur, vol = 0.35) {
   const o = actx.createOscillator(), g = actx.createGain();
@@ -904,11 +920,11 @@ function tone(freq, start, dur, vol = 0.35) {
 }
 const soundOn = () => data.settings.sound !== false;
 // Отсчёт последних 5 секунд: короткий «тик», чуть выше на последней секунде
-function countBeep(sec) { if (!actx || !soundOn()) return; try { if (actx.state === 'suspended') actx.resume(); tone(sec === 1 ? 990 : 740, 0, 0.12, 0.3); } catch {} }
+function countBeep(sec) { if (!actx || !soundOn()) return; try { if (actx.state !== 'running') actx.resume(); tone(sec === 1 ? 990 : 740, 0, 0.12, 0.3); } catch {} }
 // Конец отдыха: восходящий тройной сигнал
 function beep() {
   if (!actx || !soundOn()) return;
-  try { if (actx.state === 'suspended') actx.resume(); tone(880, 0, 0.18); tone(1100, 0.2, 0.18); tone(1320, 0.4, 0.45, 0.4); } catch {}
+  try { if (actx.state !== 'running') actx.resume(); tone(880, 0, 0.18); tone(1100, 0.2, 0.18); tone(1320, 0.4, 0.45, 0.4); } catch {}
 }
 // Отдых: из плана упражнения, иначе общий из настроек
 function startRest(it) {
@@ -1223,7 +1239,9 @@ document.addEventListener('click', e => {
     case 'test-sound': {
       unlockAudio(); if (!soundOn()) { toast(tr('Звук выключен', 'Sound is off')); break; }
       [5, 4, 3, 2, 1].forEach((n, k) => setTimeout(() => countBeep(n), k * 1000)); setTimeout(beep, 5000);
-      toast(tr('Если тихо — проверьте переключатель «Без звука» и громкость', 'If silent, check the mute switch and volume')); break;
+      const st = actx ? actx.state : 'none', ses = !!navigator.audioSession;
+      toast(st === 'running' ? (ses ? tr('Звук включён. Если тихо — прибавьте громкость кнопками сбоку', 'Audio is on. If silent, turn the volume up with the side buttons') : tr('Если тихо — выключите режим «Без звука» (старая iOS не умеет его обходить)', 'If silent, turn off silent mode (older iOS cannot bypass it)'))
+        : tr(`Звук заблокирован системой (${st}). Закройте и откройте приложение`, `Audio is blocked by the system (${st}). Close and reopen the app`)); break;
     }
     case 'set-theme': data.settings.theme = el.dataset.v; save(); applyTheme(); render(); break;
     case 'set-lang': data.settings.lang = el.dataset.v; save(); applyTheme(); applyStaticText(); render(); break;

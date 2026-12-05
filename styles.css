@@ -604,4 +604,7 @@ body.touring .tabbar { z-index: 10; }
 .chip.load.on { background: var(--accent-soft); color: var(--accent-text); }
 .btn.wrap { white-space: normal; height: auto; min-height: 48px; padding: 10px 18px; line-height: 1.25; text-align: center; }
 .sheet-body .btn { max-width: 100%; }
+.onb-langs { display: grid; gap: 10px; margin: 18px 0 14px; }
+.onb-langs .btn { font-size: 18px; padding: 16px; }
+.onb-langs .btn span { font-size: 22px; margin-right: 6px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }

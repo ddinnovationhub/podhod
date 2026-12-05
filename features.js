@@ -7,24 +7,34 @@
 
 /* ---------------- Тактильный отклик ---------------- */
 // Android — navigator.vibrate. iOS 18+ — нажатие на скрытый переключатель <input switch> даёт системный «тик».
-let hapEl = null;
+// iOS не даёт вибрировать из браузера напрямую. Единственный способ — «тик» системного переключателя
+// <input switch> (Safari 18+), и только внутри касания пользователя: из таймера (конец отдыха) iOS вибрировать не даст.
 const hapticsOn = () => data.settings.haptics !== false;
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const iosVer = () => { const m = navigator.userAgent.match(/OS (\d+)_/); return m ? +m[1] : 0; };
+const switchHaptics = () => isIOS() && 'switch' in HTMLInputElement.prototype;
+function hapTick() { // свежий элемент на каждый тик — так надёжнее
+  const l = document.createElement('label'); l.setAttribute('aria-hidden', 'true'); l.style.display = 'none';
+  const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', '');
+  l.appendChild(i); document.head.appendChild(l); l.click(); l.remove();
+}
 function haptic(kind = 'light') {
   if (!hapticsOn()) return;
   const pat = { light: 12, medium: 25, success: [20, 60, 30], warn: [40, 60, 40], pr: [30, 50, 30, 50, 60] }[kind] || 12;
-  try { if (navigator.vibrate && navigator.vibrate(pat)) return; } catch {}
+  try { if (!isIOS() && navigator.vibrate && navigator.vibrate(pat)) return; } catch {}
   try {
-    if (!hapEl) {
-      hapEl = document.createElement('label');
-      hapEl.setAttribute('aria-hidden', 'true');
-      hapEl.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
-      const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1;
-      hapEl.appendChild(i); document.body.appendChild(hapEl);
-    }
-    hapEl.click();
+    hapTick();
     const n = Array.isArray(pat) ? Math.ceil(pat.length / 2) : 1;
-    for (let k = 1; k < n; k++) setTimeout(() => hapEl.click(), k * 110);
+    for (let k = 1; k < n; k++) setTimeout(hapTick, k * 120);
   } catch {}
+}
+function testHaptic() {
+  if (!hapticsOn()) return toast(tr('Вибрация выключена', 'Haptics are off'));
+  haptic('success');
+  if (!isIOS()) return toast(navigator.vibrate ? tr('Должно было вжикнуть', 'You should have felt it') : tr('Браузер не поддерживает вибрацию', 'This browser does not support vibration'));
+  toast(switchHaptics()
+    ? tr('Должно было «тикнуть». Если нет — включите Настройки iPhone → Звуки и тактильные сигналы → Системные тактильные сигналы', 'You should feel a tick. If not, turn on iPhone Settings → Sounds & Haptics → System Haptics')
+    : tr(`Вибрация из браузера доступна с iOS 18${iosVer() ? `, у вас iOS ${iosVer()}` : ''} — обновите iPhone`, `Browser haptics need iOS 18${iosVer() ? `, you have iOS ${iosVer()}` : ''} — please update`));
 }
 
 /* ---------------- Анимации ---------------- */
@@ -601,6 +611,7 @@ document.addEventListener('click', e => {
       its.forEach(it => { it.sets.forEach(x => { x.w = toTotal(L, x.w); }); it.load = { ...e.load }; });
       delete data.recs[e.id]; save(); render(); toast(tr(`Пересчитано: ${its.length}`, `Converted: ${its.length}`));
     } break;
+    case 'test-haptic': testHaptic(); break;
     case 'set-haptics': data.settings.haptics = el.dataset.v === 'true'; save(); render(); haptic('medium'); break;
   }
 });

@@ -11,6 +11,10 @@ const onbMark = () => { try { localStorage.setItem(ONB_KEY, String(Date.now()));
 const ONB_STEPS = 4;
 function onbBody(m) {
   const k = m.step || 0;
+  // Шаг -1: выбор языка при первом запуске (подписи на обоих языках — пользователь ещё не выбрал)
+  if (k === -1) return `<div class="onb-hero">🌍</div><h2 class="onb-h">Выберите язык<br><span class="muted" style="font-weight:600">Choose your language</span></h2>
+    <div class="onb-langs">${[['ru', '🇷🇺', 'Русский'], ['en', '🇬🇧', 'English']].map(([v, f, l]) => `<button class="btn block ${lang() === v ? 'primary' : ''}" data-action="onb-lang" data-v="${v}"><span>${f}</span> ${l}</button>`).join('')}</div>
+    <p class="muted small onb-p" style="text-align:center">Можно сменить в Настройках · You can change it in Settings</p>`;
   const dots = `<div class="onb-dots">${Array.from({ length: ONB_STEPS }, (_, i) => `<i class="${i === k ? 'on' : ''}"></i>`).join('')}</div>`;
   const nav = (next, nextLbl) => `<div class="onb-nav">${k ? `<button class="btn ghost" data-action="onb-step" data-v="${k - 1}">${tr('Назад', 'Back')}</button>` : '<span></span>'}${next}</div>`;
   const pages = [
@@ -87,7 +91,7 @@ function aihelpBody(m) {
 }
 
 Object.assign(modalViews, {
-  onb(m) { return { title: tr('Знакомство', 'Welcome'), body: onbBody(m) }; },
+  onb(m) { return { title: m.step === -1 ? 'Язык · Language' : tr('Знакомство', 'Welcome'), body: onbBody(m) }; },
   aihelp(m) {
     return { title: tr('Как подключить ИИ', 'How to connect AI'), full: true, body: aihelpBody(m),
       after() { if (m.sec && !m.scrolled) { m.scrolled = true; setTimeout(() => document.getElementById('aih-' + m.sec)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); } } };
@@ -202,6 +206,7 @@ document.addEventListener('click', e => {
   const top = ui.modals[ui.modals.length - 1];
   switch (el.dataset.action) {
     case 'onb-step': if (top?.type === 'onb') { top.step = +el.dataset.v; renderModal(); ext('haptic', 'light'); } break;
+    case 'onb-lang': data.settings.lang = el.dataset.v; save(); applyTheme(); applyStaticText(); render(); if (top?.type === 'onb') { top.step = 0; renderModal(); } ext('haptic', 'light'); break;
     case 'onb-tour': tourStart(); break;
     case 'onb-done': onbMark(); ui.modals = []; render(); break;
     case 'onb-help': onbMark(); ui.modals = []; openModal({ type: 'onb', step: 0 }); break;
@@ -215,5 +220,5 @@ document.addEventListener('click', e => {
 // В автотестах (navigator.webdriver) — только по ?onb=1.
 if (!onbDone() && !data.workouts.length && !data.programs.length && !data.active && (!navigator.webdriver || /[?&]onb=1/.test(location.search))) {
   onbMark();
-  openModal({ type: 'onb', step: 0 });
+  openModal({ type: 'onb', step: data.settings.lang ? 0 : -1 });
 }
