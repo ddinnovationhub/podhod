@@ -549,8 +549,8 @@ function loadBody(m) {
         <p class="muted small" style="margin:8px 4px 0">${tr('Вводите вес одной гантели.', 'Enter the weight of one dumbbell.')}</p></div>` : ''}
     <div class="note" style="margin-bottom:12px">${L ? tr(`Пример: вводите <b>${ex}</b> → в расчётах <b>${fmtNum(toTotal(L, ex))} кг</b>.`, `Example: enter <b>${ex}</b> → counted as <b>${fmtNum(toTotal(L, ex))} kg</b>.`) : tr('Вводите полный вес снаряда, как раньше.', 'Enter the full weight, as before.')}
       ${L ? `<br>${tr('«Шаг» в программе — прибавка общего веса', 'The program “step” is added to the total weight')}${L.kind === 'db' && L.mult === 2 ? tr(': для гантелей по +2 кг ставьте 4.', ': for +2 kg per dumbbell set 4.') : '.'}` : ''}</div>
-    ${L && unmigrated ? `<button class="btn block ghost" data-action="load-migrate">${tr(`Прошлые записи вносились без учёта этого? Пересчитать (${unmigrated})`, `Past entries ignored this? Convert them (${unmigrated})`)}</button>
-      <p class="muted small" style="margin:8px 4px 0">${tr('Только если раньше вы записывали вес блинов или одной гантели. Если записывали общий вес — не нажимайте.', 'Only if you previously logged plates or one dumbbell. If you logged the total — do not tap.')}</p>` : ''}
+    ${L && unmigrated ? `<button class="btn block ghost wrap" data-action="load-migrate">${tr(`Пересчитать старые записи (${unmigrated})`, `Convert past entries (${unmigrated})`)}</button>
+      <p class="muted small" style="margin:8px 4px 0">${tr('Нажимайте, только если раньше записывали вес блинов или одной гантели. Если записывали общий вес — не нужно.', 'Tap only if you previously logged plates or one dumbbell. If you logged the total — no need.')}</p>` : ''}
     <div class="spacer"></div><button class="btn primary block" data-action="close">${tr('Готово', 'Done')}</button>`;
 }
 Object.assign(modalViews, {
