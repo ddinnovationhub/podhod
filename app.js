@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.10.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -742,7 +742,7 @@ const modalViews = {
     const shown = m.id ? nameOf(e) : e.name;
     return {
       title: m.id ? tr('Упражнение', 'Exercise') : tr('Новое упражнение', 'New exercise'),
-      body: `${m.id ? `<div class="ex-photo">${ext('mmHero', e, 'e:' + m.id)}</div>${(p => p ? `<div class="ex-mus"><div><span>${tr('Основные', 'Primary')}</span><b>${esc(p)}</b></div>${(s => s ? `<div><span>${tr('Помогают', 'Assisting')}</span>${esc(s)}</div>` : '')(ext('exMuscles', e, 1))}</div>` : '')(ext('exMuscles', e, 0))}` : ''}
+      body: `${m.id ? `<div class="f-hero ex-hero">${ext('mmHero', e, 'e:' + m.id)}<div class="f-title"><h2>${esc(shown)}</h2>${(p => p ? `<span>${esc(p)}</span>` : '')(ext('exMuscles', e, 0))}</div></div>${(s => s ? `<div class="ex-mus"><div><span>${tr('Помогают', 'Assisting')}</span>${esc(s)}</div></div>` : '')(ext('exMuscles', e, 1))}<div id="ex-desc">${ext('exDescHtml', e)}</div>` : ''}
         <label class="field"><span>${tr('Название', 'Name')}</span><input class="input" id="ef-name" value="${esc(shown)}" autocomplete="off"></label>
         <label class="field"><span>${tr('Группа мышц', 'Muscle group')}</span><select class="select" id="ef-group">${GROUPS.map(g => `<option ${g === e.group ? 'selected' : ''} value="${g}">${groupName(g)}</option>`).join('')}</select></label>
         ${m.id ? `<div class="field"><span>${tr('Как вводить вес', 'How you enter weight')}</span><button class="btn block ghost" data-action="load-open" data-id="${m.id}">${esc(loadLabel(loadOf(m.id)))} ${ICON.chev}</button></div>` : ''}

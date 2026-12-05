@@ -94,6 +94,16 @@ function exdbSection(q, mode) {
   return `<div class="group-label">${tr('Из базы упражнений', 'From the exercise database')}</div><div class="list">${list.map(x =>
     `<button class="row exdb-row" data-action="exdb-add" data-db="${x.i}" data-mode="${mode}"><img class="thumb" src="${exImg({ db: x.i }, true)}" alt=""><div class="grow"><div class="title">${esc(exdbName(x))}</div><div class="sub">${esc(exdbSub(x))}</div></div><span class="add-ic">${ICON.plus}</span></button>`).join('')}</div>`;
 }
+/* ---------- Описание техники (подгружается при открытии упражнения) ---------- */
+let EXDESC = null, exdescP = null;
+const exdescLoad = () => exdescP ||= fetch('exdb/desc.json').then(r => r.json()).then(d => (EXDESC = d)).catch(() => { exdescP = null; return null; });
+// Шаги техники на языке интерфейса; нет описания — пусто (блок не показываем)
+function exDescHtml(ex) {
+  if (!ex?.db) return '';
+  if (!EXDESC) { exdescLoad().then(() => { const el = document.getElementById('ex-desc'); if (el && EXDESC) el.innerHTML = exDescHtml(ex); }); return ''; }
+  const steps = EXDESC[ex.db]?.[isEn() ? 'e' : 'r'];
+  return steps?.length ? `<div class="ex-desc"><h4>${tr('Техника', 'How to')}</h4><ol>${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>` : '';
+}
 function exdbRefresh() {
   const pq = document.getElementById('pick-q'), lq = document.getElementById('lib-q');
   if (pq && document.getElementById('pick-list')) document.getElementById('pick-list').innerHTML = pickList(pq.value);

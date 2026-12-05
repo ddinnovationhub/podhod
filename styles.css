@@ -704,4 +704,27 @@ body.f-armed .f-grab i { background: var(--accent); }
 .ex-mus { display: flex; flex-direction: column; gap: 4px; margin: 0 2px 16px; font-size: 13.5px; color: var(--text); }
 .ex-mus span { display: inline-block; min-width: 82px; color: var(--muted); font-size: 12.5px; }
 .ex-mus b { color: var(--accent-text); font-weight: 700; }
+/* Фокус: навигация свайпом */
+.f-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 0; margin: 6px 0 -2px; }
+.f-dots button { width: 22px; height: 22px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.f-dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--surface-3); transition: width .25s, background .25s; }
+.f-dots .done i { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.f-dots .cur i { width: 20px; background: var(--accent); }
+.f-nav { position: absolute; top: 50%; z-index: 1; width: 34px; height: 34px; margin-top: -30px; border-radius: 50%; display: grid; place-items: center; padding: 0 0 3px; font-size: 24px; line-height: 1; font-weight: 600; color: var(--mm-title); background: var(--mm-x-bg); border: 1px solid var(--mm-x-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); opacity: .85; }
+.f-nav.prev { left: 8px; } .f-nav.next { right: 8px; }
+.f-nav:active { transform: scale(.9); }
+.f-peek { position: absolute; top: 38%; z-index: 0; display: flex; align-items: center; gap: 6px; max-width: 46%; padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: 13px; opacity: 0; pointer-events: none; box-shadow: var(--shadow); }
+.f-peek.prev { left: 10px; } .f-peek.next { right: 10px; }
+.f-peek b { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 700; }
+.f-peek span { font-size: 22px; color: var(--accent-text); flex: none; }
+.f-peek.armed { border-color: var(--accent); }
+.f-scroll { z-index: 1; }
+.f-hint { flex: none; margin: 12px 0 0; padding: 11px 14px; border-radius: 14px; text-align: center; font-size: 13.5px; color: var(--accent-text); background: var(--accent-soft); animation: rise .35s ease; overflow: hidden; text-overflow: ellipsis; }
+.f-hint b { color: var(--text); font-weight: 700; }
+/* Карточка упражнения: карта + название поверх, описание */
+.ex-hero { margin: 0 0 12px; }
+.ex-desc { margin: 0 0 18px; }
+.ex-desc h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ex-desc ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; font-size: 14.5px; line-height: 1.45; color: var(--text); }
+.ex-desc li::marker { color: var(--accent-text); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }
