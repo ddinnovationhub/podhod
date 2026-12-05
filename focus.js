@@ -46,7 +46,7 @@ function renderFocus() {
     <div class="f-scroll" id="f-scroll">
       <div class="f-grab" aria-hidden="true"><i></i></div>
       <div class="f-top"><span>${tr('Упражнение', 'Exercise')} ${i + 1} ${tr('из', 'of')} ${a.items.length}</span><span class="f-clock" id="f-clock">${fmtClock(Date.now() - a.start)}</span></div>
-      <div class="f-hero" style="background-image:url('${ext('exImg', ex)}')">
+      <div class="f-hero">${ext('mmHero', ex, 'f:' + it.exId, { topBias: .34 })}
         <button class="f-x" data-action="focus-close" aria-label="${tr('Показать список упражнений', 'Show exercise list')}">${ICON.x}</button>
         <div class="f-title"><h2>${esc(nameOf(ex))}</h2>${(m => m ? `<span>${esc(m)}</span>` : '')(ext('exMuscles', ex))}</div>
       </div>
