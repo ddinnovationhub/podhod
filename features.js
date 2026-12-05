@@ -18,8 +18,36 @@ function hapTick() { // свежий элемент на каждый тик —
   const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', '');
   l.appendChild(i); document.head.appendChild(l); l.click(); l.remove();
 }
+// iOS 26.5+ запретил программный «тик» — работает только НАСТОЯЩЕЕ касание переключателя.
+// Поэтому поверх ключевых кнопок кладём прозрачную <label> со скрытым <input switch>:
+// палец нажимает label → iOS переключает switch → системный тактильный отклик. Клик всплывает к кнопке как обычно.
+const HAP_SEL = '.check, .seg > button, .btn.primary, [data-action=test-haptic], nav.tabbar button, [data-action=finish], [data-action=onb-lang]';
+let hapAt = 0;
+function hapOverlays() {
+  if (!switchHaptics()) return;
+  const on = hapticsOn();
+  document.querySelectorAll(HAP_SEL).forEach(h => {
+    const ov = h.querySelector(':scope > .hap-ov');
+    if (!on) { ov?.remove(); return; }
+    if (ov || h.disabled) return;
+    if (getComputedStyle(h).position === 'static') h.classList.add('hap-host');
+    const l = document.createElement('label'); l.className = 'hap-ov'; l.setAttribute('aria-hidden', 'true');
+    const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; i.className = 'hap-sw';
+    l.appendChild(i); h.appendChild(l);
+  });
+}
+// Клик, который label пересылает в switch, — служебный: до обработчиков приложения его не пускаем
+document.addEventListener('click', e => {
+  if (e.target.classList?.contains('hap-sw')) { e.stopPropagation(); return; }
+  if (e.target.classList?.contains('hap-ov')) hapAt = Date.now();
+}, true);
+if (switchHaptics()) {
+  let q = 0;
+  new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; hapOverlays(); }); }).observe(document.body, { childList: true, subtree: true });
+}
 function haptic(kind = 'light') {
   if (!hapticsOn()) return;
+  if (Date.now() - hapAt < 400) return; // это касание уже «тикнуло» через switch
   const pat = { light: 12, medium: 25, success: [20, 60, 30], warn: [40, 60, 40], pr: [30, 50, 30, 50, 60] }[kind] || 12;
   try { if (!isIOS() && navigator.vibrate && navigator.vibrate(pat)) return; } catch {}
   try {
@@ -33,7 +61,7 @@ function testHaptic() {
   haptic('success');
   if (!isIOS()) return toast(navigator.vibrate ? tr('Должно было вжикнуть', 'You should have felt it') : tr('Браузер не поддерживает вибрацию', 'This browser does not support vibration'));
   toast(switchHaptics()
-    ? tr('Должно было «тикнуть». Если нет — включите Настройки iPhone → Звуки и тактильные сигналы → Системные тактильные сигналы', 'You should feel a tick. If not, turn on iPhone Settings → Sounds & Haptics → System Haptics')
+    ? tr('Должно было «тикнуть». На iPhone отклик есть при нажатии кнопок (отметка подхода, переключатели, основные кнопки); в конце отдыха iOS вибрировать не даёт. Если тика нет — проверьте Настройки → Звуки и тактильные сигналы → Системные тактильные сигналы', 'You should feel a tick. On iPhone, haptics fire when you tap buttons (set check, toggles, main buttons); iOS does not allow vibration at the end of rest. If there is no tick, check Settings → Sounds & Haptics → System Haptics')
     : tr(`Вибрация из браузера доступна с iOS 18${iosVer() ? `, у вас iOS ${iosVer()}` : ''} — обновите iPhone`, `Browser haptics need iOS 18${iosVer() ? `, you have iOS ${iosVer()}` : ''} — please update`));
 }
 

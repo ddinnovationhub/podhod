@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -583,7 +583,9 @@ function viewSettings() {
     <label class="field"><span>${tr('API-ключ', 'API key')}</span><input class="input" type="password" id="s-key" value="${esc(s.apiKey)}" placeholder="sk-..." autocomplete="off" spellcheck="false"></label>
     <div class="btn-row" style="margin-top:0"><button class="btn sm" data-action="check-key">${tr('Проверить ключ', 'Check key')}</button></div>
     ${models.length ? `<label class="field" style="margin-top:14px"><span>${tr('Модель', 'Model')}</span><select class="select" id="s-model">${models.map(m => `<option ${m === s.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
-    <p class="muted small" style="margin:12px 4px 0">${tr('Ключ хранится только на этом устройстве и отправляется напрямую в OpenAI.', 'The key is stored only on this device and sent directly to OpenAI.')} ${s.apiKey ? `${tr('Сейчас:', 'Current:')} <b style="color:var(--text)">${esc(s.model || DEFAULT_MODEL)}</b>` : ''}</p>
+    <p class="muted small" style="margin:12px 4px 0">${typeof cloud !== 'undefined' && cloud.session
+      ? (cloud.keyTable === false ? `<span style="color:var(--warn)">${tr('Ключ пока не сохраняется в аккаунт: в Supabase не создана таблица (supabase-secrets.sql).', 'The key is not saved to your account yet: the Supabase table is missing (supabase-secrets.sql).')}</span>` : tr('Ключ сохранён в вашем аккаунте и появится на всех ваших устройствах. ИИ-ассистентам (MCP) он недоступен. Отправляется напрямую в OpenAI.', 'The key is saved to your account and will appear on all your devices. AI assistants (MCP) cannot read it. It is sent directly to OpenAI.'))
+      : tr('Ключ хранится на этом устройстве. Войдите в аккаунт (Облако), чтобы он появился и на других устройствах.', 'The key is stored on this device. Sign in (Cloud) to have it on your other devices too.')} ${s.apiKey ? `${tr('Сейчас:', 'Current:')} <b style="color:var(--text)">${esc(s.model || DEFAULT_MODEL)}</b>` : ''}</p>
   </div>
 
   <div class="sec">${tr('Профиль', 'Profile')}</div>
@@ -1076,7 +1078,7 @@ async function runReview() {
 
 async function checkKey() {
   const key = $('#s-key').value.trim();
-  data.settings.apiKey = key; save();
+  if (key !== data.settings.apiKey) { data.settings.apiKey = key; save(); ext('keyChanged'); }
   if (!key) { toast(tr('Введите ключ', 'Enter a key')); return; }
   try {
     const res = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + key } });
@@ -1272,7 +1274,7 @@ document.addEventListener('input', e => {
   else if (t.id === 'lib-q') { $('#lib-list').innerHTML = libList(t.value); }
   else if (t.id === 'fin-note' && data.active) { data.active.note = t.value; save(); }
   else if (t.dataset.set) { data.settings[t.dataset.set] = t.value; save(); }
-  else if (t.id === 's-key') { data.settings.apiKey = t.value.trim(); save(); }
+  else if (t.id === 's-key') { data.settings.apiKey = t.value.trim(); save(); ext('keyChanged'); }
 });
 document.addEventListener('change', e => {
   const t = e.target;

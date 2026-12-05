@@ -24,6 +24,7 @@ ChatGPT, Claude и другие MCP-клиенты могут читать дн�
 - Инструменты: `get_overview`, `list_workouts`, `get_workout`, `exercise_history`, `get_programs`, `list_exercises`.
 - Вход: OAuth 2.1 через Supabase Auth; страница согласия — `oauth.html`.
 - `supabase-mcp.sql` запрещает OAuth-токенам изменять данные (только приложение может писать).
+- `supabase-secrets.sql` — таблица `user_secrets` для ключа OpenAI в аккаунте (синхронизация между устройствами); ИИ-ассистентам (OAuth/MCP) она закрыта.
 
 Настройка Supabase: Authentication → URL Configuration → Site URL = адрес приложения (без `/` в конце);
 Authentication → OAuth Server → включить, Authorization Path = `/oauth.html`, включить Dynamic client registration;

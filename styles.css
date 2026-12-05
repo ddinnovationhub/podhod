@@ -607,4 +607,8 @@ body.touring .tabbar { z-index: 10; }
 .onb-langs { display: grid; gap: 10px; margin: 18px 0 14px; }
 .onb-langs .btn { font-size: 18px; padding: 16px; }
 .onb-langs .btn span { font-size: 22px; margin-right: 6px; }
+/* iOS-хаптика: прозрачная label поверх кнопки, switch внутри — невидимый и некликабельный (клик пересылает label) */
+.hap-host { position: relative; }
+.hap-ov { position: absolute; inset: 0; z-index: 3; opacity: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hap-sw { position: absolute; left: 0; top: 0; width: 20px; height: 12px; margin: 0; opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; } }

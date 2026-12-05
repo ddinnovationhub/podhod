@@ -3,7 +3,8 @@
    Облачная синхронизация через Supabase (без сторонних библиотек).
    - Вход по email и паролю (без писем — подтверждение email отключено в Supabase).
    - Все данные пользователя — один JSON-документ в таблице user_data.
-   - Ключ OpenAI в облако не отправляется.
+   - Ключ OpenAI не входит в общий JSON с тренировками: он хранится в отдельной таблице user_secrets,
+     закрытой от ИИ-ассистентов (MCP). Синхронизируется между устройствами пользователя.
    - Без сети изменения копятся локально и отправляются позже.
    ========================================================= */
 
@@ -121,10 +122,11 @@ function mergeData(local, remote) {
 }
 
 function applyRemote(remoteData) {
-  const apiKey = data.settings.apiKey;
+  const apiKey = data.settings.apiKey, keep = { name: data.settings.name, lang: data.settings.lang };
   const f = fresh();
   cloud.applying = true;
   data = migrate(Object.assign(f, remoteData, { settings: Object.assign(f.settings, remoteData.settings, { apiKey }) }));
+  for (const k of ['name', 'lang']) if (!data.settings[k] && keep[k]) data.settings[k] = keep[k]; // не терять то, что ввели при первом запуске
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
   cloud.applying = false;
 }
@@ -139,6 +141,35 @@ async function pushRemote() {
     body: { user_id: cloud.session.user_id, data: forCloud(data) },
   });
   return rows?.[0]?.updated_at || new Date().toISOString();
+}
+
+/* ---------- Ключ OpenAI в аккаунте ---------- */
+// Побеждает более свежая версия: локальное время изменения (podhod.keyAt) против updated_at на сервере.
+const KEY_AT = 'podhod.keyAt';
+const keyAt = () => { try { return +localStorage.getItem(KEY_AT) || 0; } catch { return 0; } };
+const setKeyAt = t => { try { localStorage.setItem(KEY_AT, String(t)); } catch {} };
+let keyTimer = null;
+// Вызывается при изменении ключа в Настройках
+function keyChanged() { setKeyAt(Date.now()); clearTimeout(keyTimer); keyTimer = setTimeout(syncKey, 1200); }
+async function syncKey() {
+  if (!CLOUD_ON || !cloud.session || !navigator.onLine) return;
+  try {
+    const rows = await sb(`/rest/v1/user_secrets?select=openai_key,updated_at&user_id=eq.${cloud.session.user_id}`);
+    cloud.keyTable = true;
+    const r = rows?.[0], remote = r?.openai_key || '', rt = r ? Date.parse(r.updated_at) : 0, local = data.settings.apiKey || '';
+    if (remote === local) return;
+    if (r && (rt > keyAt() || !local)) {
+      if (!remote && local && !keyAt()) { /* ключ есть только здесь — отправим ниже */ }
+      else { data.settings.apiKey = remote; setKeyAt(rt); save(); render(); if (remote) toast(tr('Ключ OpenAI загружен из аккаунта 🔑', 'OpenAI key loaded from your account 🔑')); return; }
+    }
+    await sb('/rest/v1/user_secrets?on_conflict=user_id', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: { user_id: cloud.session.user_id, openai_key: local || null },
+    });
+    if (!keyAt()) setKeyAt(Date.now());
+  } catch (e) {
+    if (e.status === 404 || /user_secrets/.test(e.message || '')) { cloud.keyTable = false; render(); }
+  }
 }
 
 /* ---------- Sync ---------- */
@@ -161,6 +192,7 @@ async function syncNow(firstLogin = false) {
     }
     cloud.meta.lastOk = Date.now(); saveMeta();
     cloud.status = 'ok'; cloud.error = '';
+    syncKey();
     if (changedLocal) { render(); if (firstLogin) toast(tr('Данные из облака загружены', 'Cloud data loaded')); }
     else if (firstLogin) toast(tr('Данные сохранены в облако ☁️', 'Data saved to the cloud ☁️'));
   } catch (e) {
@@ -232,7 +264,7 @@ document.addEventListener('click', async e => {
       if (pass.length < 6) { toast(tr('Пароль — минимум 6 символов', 'Password must be at least 6 characters')); return; }
       el.disabled = true; cloud.error = '';
       await (a === 'cloud-login' ? signIn(email, pass) : signUp(email, pass));
-      render();
+      render(); ext('onbAfterLogin');
     } else if (a === 'cloud-mode') { cloud.mode = cloud.mode === 'signup' ? 'login' : 'signup'; cloud.error = ''; render(); }
     else if (a === 'cloud-sync') { await syncNow(); render(); }
     else if (a === 'cloud-copy-mcp') { try { await navigator.clipboard.writeText(MCP_URL); toast(tr('Адрес скопирован', 'URL copied')); } catch { toast(MCP_URL); } }

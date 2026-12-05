@@ -11,10 +11,7 @@ const onbMark = () => { try { localStorage.setItem(ONB_KEY, String(Date.now()));
 const ONB_STEPS = 4;
 function onbBody(m) {
   const k = m.step || 0;
-  // Шаг -1: выбор языка при первом запуске (подписи на обоих языках — пользователь ещё не выбрал)
-  if (k === -1) return `<div class="onb-hero">🌍</div><h2 class="onb-h">Выберите язык<br><span class="muted" style="font-weight:600">Choose your language</span></h2>
-    <div class="onb-langs">${[['ru', '🇷🇺', 'Русский'], ['en', '🇬🇧', 'English']].map(([v, f, l]) => `<button class="btn block ${lang() === v ? 'primary' : ''}" data-action="onb-lang" data-v="${v}"><span>${f}</span> ${l}</button>`).join('')}</div>
-    <p class="muted small onb-p" style="text-align:center">Можно сменить в Настройках · You can change it in Settings</p>`;
+  if (m.pre) return onbPre(m);
   const dots = `<div class="onb-dots">${Array.from({ length: ONB_STEPS }, (_, i) => `<i class="${i === k ? 'on' : ''}"></i>`).join('')}</div>`;
   const nav = (next, nextLbl) => `<div class="onb-nav">${k ? `<button class="btn ghost" data-action="onb-step" data-v="${k - 1}">${tr('Назад', 'Back')}</button>` : '<span></span>'}${next}</div>`;
   const pages = [
@@ -50,6 +47,42 @@ function onbBody(m) {
       <div class="onb-last"><button class="btn ghost" data-action="onb-step" data-v="2">${tr('Назад', 'Back')}</button><button class="btn ghost" data-action="onb-done">${tr('Разберусь сам', 'Skip the tour')}</button></div>`,
   ];
   return pages[Math.min(k, ONB_STEPS - 1)]();
+}
+
+/* ---------------- Первый запуск: язык → имя → аккаунт ---------------- */
+const onbCloud = () => typeof CLOUD_ON !== 'undefined' && CLOUD_ON && typeof cloud !== 'undefined';
+function onbNextPre(m) { // следующий предварительный шаг (или приветствие)
+  const order = ['lang', 'name', 'acct'].filter(p => p !== 'acct' || (onbCloud() && !cloud.session));
+  m.pre = order[order.indexOf(m.pre) + 1] || null; m.step = 0;
+}
+function onbPre(m) {
+  if (m.pre === 'lang') return `<div class="onb-hero">🌍</div><h2 class="onb-h">Выберите язык<br><span class="muted" style="font-weight:600">Choose your language</span></h2>
+    <div class="onb-langs">${[['ru', '🇷🇺', 'Русский'], ['en', '🇬🇧', 'English']].map(([v, f, l]) => `<button class="btn block ${lang() === v ? 'primary' : ''}" data-action="onb-lang" data-v="${v}"><span>${f}</span> ${l}</button>`).join('')}</div>
+    <p class="muted small onb-p" style="text-align:center">Можно сменить в Настройках · You can change it in Settings</p>`;
+  if (m.pre === 'name') return `<div class="onb-hero">👋</div><h2 class="onb-h">${tr('Как вас зовут?', 'What’s your name?')}</h2>
+    <p class="muted onb-p" style="text-align:center">${tr('Чтобы приложение обращалось к вам по имени. Имя остаётся у вас и не отправляется ИИ.', 'So the app can greet you by name. It stays with you and is never sent to the AI.')}</p>
+    <label class="field"><input class="input" id="onb-name" autocomplete="given-name" autocapitalize="words" placeholder="${tr('Имя', 'Name')}" value="${esc(data.settings.name || '')}" style="font-size:20px;text-align:center"></label>
+    <button class="btn primary block xl" data-action="onb-name">${tr('Далее', 'Next')}</button>
+    <div class="btn-row" style="justify-content:center"><button class="btn sm ghost" data-action="onb-skip">${tr('Пропустить', 'Skip')}</button></div>`;
+  const signup = cloud.mode !== 'login', nm = data.settings.name;
+  return `<div class="onb-hero">☁️</div><h2 class="onb-h">${nm ? tr(`${esc(nm)}, создадим аккаунт?`, `${esc(nm)}, create an account?`) : tr('Создадим аккаунт?', 'Create an account?')}</h2>
+    <ul class="onb-list">
+      <li><span>💾</span><div>${tr('тренировки сохраняются в облако и не пропадут при смене телефона', 'workouts are saved to the cloud and survive a phone change')}</div></li>
+      <li><span>💻</span><div>${tr('те же данные на телефоне и компьютере', 'the same data on your phone and computer')}</div></li>
+      <li><span>🔑</span><div>${tr('ключ OpenAI вводится один раз — и появляется на всех устройствах', 'enter the OpenAI key once — it appears on all your devices')}</div></li>
+    </ul>
+    ${cloud.error ? `<div class="note" style="margin-bottom:12px">${esc(cloud.error)}</div>` : ''}
+    <label class="field"><span>Email</span><input class="input" id="cloud-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" placeholder="you@example.com" value="${esc(cloud.lastEmail || '')}"></label>
+    <label class="field"><span>${tr('Пароль', 'Password')}${signup ? tr(' (минимум 6 символов)', ' (at least 6 characters)') : ''}</span><input class="input" id="cloud-pass" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
+    <button class="btn primary block" data-action="cloud-${signup ? 'signup' : 'login'}">${signup ? tr('Создать аккаунт', 'Create account') : tr('Войти', 'Sign in')}</button>
+    <div class="btn-row" style="justify-content:space-between"><button class="btn sm ghost" data-action="cloud-mode">${signup ? tr('Уже есть аккаунт? Войти', 'Have an account? Sign in') : tr('Нет аккаунта? Создать', 'No account? Create one')}</button><button class="btn sm ghost" data-action="onb-skip">${tr('Позже', 'Later')}</button></div>`;
+}
+// Вызывается из cloud.js после успешного входа/регистрации
+function onbAfterLogin() {
+  const top = ui.modals[ui.modals.length - 1];
+  if (top?.type !== 'onb' || top.pre !== 'acct') return;
+  if (data.programs.length || data.workouts.length) { ui.modals = []; render(); toast(tr('С возвращением! Данные загружены ☁️', 'Welcome back! Your data is loaded ☁️')); return; }
+  top.pre = null; top.step = 0; renderModal();
 }
 
 /* ---------------- Инструкция «Как подключить ИИ» ---------------- */
@@ -91,7 +124,7 @@ function aihelpBody(m) {
 }
 
 Object.assign(modalViews, {
-  onb(m) { return { title: m.step === -1 ? 'Язык · Language' : tr('Знакомство', 'Welcome'), body: onbBody(m) }; },
+  onb(m) { return { title: m.pre === 'lang' ? 'Язык · Language' : m.pre === 'acct' ? tr('Аккаунт', 'Account') : tr('Знакомство', 'Welcome'), body: onbBody(m) }; },
   aihelp(m) {
     return { title: tr('Как подключить ИИ', 'How to connect AI'), full: true, body: aihelpBody(m),
       after() { if (m.sec && !m.scrolled) { m.scrolled = true; setTimeout(() => document.getElementById('aih-' + m.sec)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); } } };
@@ -206,7 +239,10 @@ document.addEventListener('click', e => {
   const top = ui.modals[ui.modals.length - 1];
   switch (el.dataset.action) {
     case 'onb-step': if (top?.type === 'onb') { top.step = +el.dataset.v; renderModal(); ext('haptic', 'light'); } break;
-    case 'onb-lang': data.settings.lang = el.dataset.v; save(); applyTheme(); applyStaticText(); render(); if (top?.type === 'onb') { top.step = 0; renderModal(); } ext('haptic', 'light'); break;
+    case 'onb-lang': data.settings.lang = el.dataset.v; save(); applyTheme(); applyStaticText(); render(); if (top?.type === 'onb') { onbNextPre(top); renderModal(); } ext('haptic', 'light'); break;
+    case 'onb-name': { const v = (document.getElementById('onb-name')?.value || '').trim(); if (!v) { toast(tr('Введите имя или нажмите «Пропустить»', 'Enter a name or tap “Skip”')); break; }
+      data.settings.name = v; save(); render(); if (top?.type === 'onb') { onbNextPre(top); renderModal(); } break; }
+    case 'onb-skip': if (top?.type === 'onb') { if (typeof cloud !== 'undefined') cloud.error = ''; onbNextPre(top); renderModal(); } break;
     case 'onb-tour': tourStart(); break;
     case 'onb-done': onbMark(); ui.modals = []; render(); break;
     case 'onb-help': onbMark(); ui.modals = []; openModal({ type: 'onb', step: 0 }); break;
@@ -220,5 +256,8 @@ document.addEventListener('click', e => {
 // В автотестах (navigator.webdriver) — только по ?onb=1.
 if (!onbDone() && !data.workouts.length && !data.programs.length && !data.active && (!navigator.webdriver || /[?&]onb=1/.test(location.search))) {
   onbMark();
-  openModal({ type: 'onb', step: data.settings.lang ? 0 : -1 });
+  const m = { type: 'onb', step: 0, pre: 'lang' };
+  if (data.settings.lang) onbNextPre(m);
+  openModal(m);
 }
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'onb-name') { e.preventDefault(); document.querySelector('[data-action=onb-name]')?.click(); } });
