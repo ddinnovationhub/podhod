@@ -53,9 +53,9 @@ const DELOAD_PCT = 10;
 function deloadOn() { return !!(data.deload && data.deload.until > Date.now()); }
 const roundStep = (w, step) => { const s = step > 0 ? step : 2.5; return Math.max(0, Math.floor(w / s + 1e-9) * s); };
 // Во время разгрузки цели: вес −10% (с шагом упражнения)
-function deloadRec(r, plan) {
+function deloadRec(r, plan, exId) {
   if (!r || !deloadOn() || !(r.w > 0)) return r;
-  const w = roundStep(r.w * (1 - DELOAD_PCT / 100), plan?.step || 2.5) || r.w;
+  const w = roundStep(r.w * (1 - DELOAD_PCT / 100), exId ? stepKg(exId, plan) : plan?.step || 2.5) || r.w;
   return { ...r, w, deload: true, note: '', why: tr(`разгрузка: −${DELOAD_PCT}% веса`, `deload: −${DELOAD_PCT}% weight`) };
 }
 // Плато: 3+ тренировки подряд без нового лучшего расчётного 1ПМ (разгрузочные не считаем)
@@ -356,7 +356,7 @@ async function runBrief(m) {
     days_since_last_workout: lastW ? Math.floor((Date.now() - lastW.start) / DAY) : null,
     recent_feel_1_to_5: data.workouts.slice(0, 3).map(w => w.feel).filter(Boolean),
     exercises: src.items.map(it => { const b = briefFor(it), pt = plateauOf(it.exId); return {
-      name: exName(it.exId), plan: it.plan?.sets ? planLabel(it.plan) : null, weight_step_kg: it.plan?.step || null,
+      name: exName(it.exId), plan: it.plan?.sets ? planLabel(it.plan) : null, weight_step_kg_total: it.plan?.sets ? stepKg(it.exId, it.plan) : null, weight_entry: loadOf(it.exId) ? loadLabel(loadOf(it.exId)) : 'total',
       target: b.rec ? { weight_kg: b.rec.w, reps: b.rec.r, source: b.rec.src } : null,
       plateau_sessions: pt ? pt.n : 0, declining: !!pt?.regress,
       last_sessions: sessionsFor(it.exId).slice(0, 3).map(p => ({ date: dIso(p.w.start), sets: p.it.sets.map(s => `${s.w}x${s.r}`).join(', ') })),
@@ -548,7 +548,7 @@ function loadBody(m) {
         <div class="seg">${[[true, tr('Две гантели (×2)', 'Two dumbbells (×2)')], [false, tr('Одна гантель', 'One dumbbell')]].map(([v, t]) => `<button class="${(l.pair !== false) === v ? 'on' : ''}" data-action="load-pair" data-v="${v}">${t}</button>`).join('')}</div>
         <p class="muted small" style="margin:8px 4px 0">${tr('Вводите вес одной гантели.', 'Enter the weight of one dumbbell.')}</p></div>` : ''}
     <div class="note" style="margin-bottom:12px">${L ? tr(`Пример: вводите <b>${ex}</b> → в расчётах <b>${fmtNum(toTotal(L, ex))} кг</b>.`, `Example: enter <b>${ex}</b> → counted as <b>${fmtNum(toTotal(L, ex))} kg</b>.`) : tr('Вводите полный вес снаряда, как раньше.', 'Enter the full weight, as before.')}
-      ${L ? `<br>${tr('«Шаг» в программе — прибавка общего веса', 'The program “step” is added to the total weight')}${L.kind === 'db' && L.mult === 2 ? tr(': для гантелей по +2 кг ставьте 4.', ': for +2 kg per dumbbell set 4.') : '.'}` : ''}</div>
+      ${L ? `<br>${L.kind === 'db' && L.mult === 2 ? tr('«Шаг» в программе — на одну гантель: шаг 2 → 16 → 18 кг в каждой руке.', 'The program “step” is per dumbbell: step 2 → 16 → 18 kg in each hand.') : L.kind === 'bar' ? tr('«Шаг» в программе — прибавка на всю штангу: 2,5 = по 1,25 на сторону.', 'The program “step” is added to the whole bar: 2.5 = 1.25 per side.') : tr('«Шаг» в программе — прибавка веса гантели.', 'The program “step” is added to the dumbbell.')}` : ''}</div>
     ${L && unmigrated ? `<button class="btn block ghost wrap" data-action="load-migrate">${tr(`Пересчитать старые записи (${unmigrated})`, `Convert past entries (${unmigrated})`)}</button>
       <p class="muted small" style="margin:8px 4px 0">${tr('Нажимайте, только если раньше записывали вес блинов или одной гантели. Если записывали общий вес — не нужно.', 'Tap only if you previously logged plates or one dumbbell. If you logged the total — no need.')}</p>` : ''}
     <div class="spacer"></div><button class="btn primary block" data-action="close">${tr('Готово', 'Done')}</button>`;

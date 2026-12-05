@@ -5,7 +5,7 @@
    ========================================================= */
 
 const KEY = 'podhod.v2';
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const GROUPS = ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Пресс', 'Другое'];
 const LIB = [
@@ -100,6 +100,21 @@ function loadLabel(L) {
   if (!L) return tr('Вес: общий', 'Weight: total');
   if (L.kind === 'bar') return `${tr('Гриф', 'Bar')} ${fmtNum(L.bar)} · ${L.mult === 2 ? tr('блины на сторону', 'plates per side') : tr('блины всего', 'total plates')}`;
   return L.mult === 2 ? tr('Гантели ×2', 'Dumbbells ×2') : tr('Одна гантель', 'One dumbbell');
+}
+// Шаг прогрессии в кг ОБЩЕГО веса. Для двух гантелей шаг в программе задаётся на одну гантель → ×2.
+function stepKg(exId, p) { const s = num(p?.step) > 0 ? num(p.step) : 2.5; const L = loadOf(exId); return L?.kind === 'db' ? s * L.mult : s; }
+// Привязать предложенный вес к сетке шага от прошлого рабочего веса (ИИ иногда предлагает «промежуточные» веса)
+function snapW(exId, w, p) {
+  const last = sessionsFor(exId)[0]; if (!last || !(w > 0)) return w;
+  const top = Math.max(...last.it.sets.map(x => x.w)), st = stepKg(exId, p || currentPlan(exId));
+  return top > 0 && st > 0 ? Math.max(st, r2(top + Math.round((w - top) / st) * st)) : w;
+}
+// «36 кг (2×18)» / «85 кг (32,5/ст.)» — общий вес + как его набрать
+function wLabel(exId, total, snap) {
+  const L = loadOf(exId, snap), kg = `${fmtNum(total)} ${tr('кг', 'kg')}`;
+  if (!L || !(total > 0)) return kg;
+  if (L.kind === 'db') return L.mult === 2 ? `${kg} (2×${fmtNum(r2(total / 2))})` : kg;
+  return `${kg} (${fmtNum(toInput(L, total))}${L.mult === 2 ? tr('/ст.', '/side') : ''})`;
 }
 // Вызов функции из features.js / onboarding.js, если файл уже загружен
 const ext = (fn, ...a) => typeof window[fn] === 'function' ? window[fn](...a) : '';
@@ -210,9 +225,10 @@ function ruleRec(exId, plan) {
   const topSets = sets.filter(s => s.w === top);
   const p = plan || currentPlan(exId) || last.it.plan; // актуальные настройки программы важнее старого снимка
   if (!p) return { w: top, r: Math.max(...topSets.map(s => s.r)), why: tr('Этого упражнения нет в программе — повторите прошлый результат.', 'This exercise is not in your program — repeat last time.') };
-  const step = num(p.step) > 0 ? num(p.step) : 2.5, kg = tr('кг', 'kg'), range = `${p.repMin}–${p.repMax}`;
+  const step = stepKg(exId, p), kg = tr('кг', 'kg'), range = `${p.repMin}–${p.repMax}`;
+  const L = loadOf(exId), stTxt = L?.kind === 'db' && L.mult === 2 ? tr(`+${fmtNum(step / 2)} на каждую гантель`, `+${fmtNum(step / 2)} per dumbbell`) : tr(`шаг ${fmtNum(step)}`, `step ${fmtNum(step)}`);
   if (top > 0 && topSets.length >= p.sets && topSets.every(s => s.r >= p.repMax))
-    return { w: top + step, r: p.repMin, why: tr(`В прошлый раз все ${topSets.length} подхода дошли до ${p.repMax} повт. (верх диапазона ${range}) → пора прибавить вес: ${fmtNum(top)} → ${fmtNum(top + step)} ${kg} (шаг ${fmtNum(step)}), снова от ${p.repMin} повт.`, `Last time all ${topSets.length} sets reached ${p.repMax} reps (top of the ${range} range) → time to add weight: ${fmtNum(top)} → ${fmtNum(top + step)} ${kg} (step ${fmtNum(step)}), starting again at ${p.repMin} reps.`) };
+    return { w: top + step, r: p.repMin, why: tr(`В прошлый раз все ${topSets.length} подхода дошли до ${p.repMax} повт. (верх диапазона ${range}) → пора прибавить вес: ${wLabel(exId, top)} → ${wLabel(exId, top + step)} (${stTxt}), снова от ${p.repMin} повт.`, `Last time all ${topSets.length} sets reached ${p.repMax} reps (top of the ${range} range) → time to add weight: ${wLabel(exId, top)} → ${wLabel(exId, top + step)} (${stTxt}), starting again at ${p.repMin} reps.`) };
   const minR = Math.min(...topSets.map(s => s.r));
   if (minR < p.repMin) return { w: top, r: p.repMin, why: tr(`В прошлый раз в части подходов было меньше ${p.repMin} повт. → остаёмся на ${fmtNum(top)} ${kg}, пока все подходы не будут хотя бы по ${p.repMin}.`, `Last time some sets were below ${p.repMin} reps → stay at ${fmtNum(top)} ${kg} until every set reaches at least ${p.repMin}.`) };
   return { w: top, r: Math.min(p.repMax, minR + 1), why: tr(`Вес тот же — ${fmtNum(top)} ${kg}. Цель: ${Math.min(p.repMax, minR + 1)} повт. в каждом подходе (в прошлый раз минимум был ${minR}). Когда все подходы дойдут до ${p.repMax}, вес вырастет на ${fmtNum(step)} ${kg}.`, `Same weight — ${fmtNum(top)} ${kg}. Aim for ${Math.min(p.repMax, minR + 1)} reps in every set (last time the lowest was ${minR}). Once all sets reach ${p.repMax}, the weight goes up by ${fmtNum(step)} ${kg}.`) };
@@ -227,9 +243,9 @@ function currentPlan(exId, dayId) {
 function getRec(exId, plan) {
   const last = sessionsFor(exId)[0];
   const ai = data.recs[exId];
-  if (ai && (!last || ai.at >= (last.w.end || last.w.start))) return typeof deloadRec === 'function' ? deloadRec({ ...ai, src: 'ai' }, plan) : { ...ai, src: 'ai' };
+  if (ai && (!last || ai.at >= (last.w.end || last.w.start))) { const x = { ...ai, w: snapW(exId, ai.w, plan), src: 'ai' }; return typeof deloadRec === 'function' ? deloadRec(x, plan, exId) : x; }
   const r = ruleRec(exId, plan);
-  return r ? (typeof deloadRec === 'function' ? deloadRec({ ...r, src: 'rule' }, plan) : { ...r, src: 'rule' }) : null;
+  return r ? (typeof deloadRec === 'function' ? deloadRec({ ...r, src: 'rule' }, plan, exId) : { ...r, src: 'rule' }) : null;
 }
 
 function nextDay() {
@@ -410,7 +426,7 @@ function exCard(it, i) {
         <div class="chips ex-meta">
           ${it.plan ? `<span class="chip">${planLabel(it.plan)}</span>` : ''}
           ${it.plan?.rest ? `<span class="chip">⏱ ${fmtClock(it.plan.rest * 1000)}</span>` : ''}
-          ${rec ? `<span class="chip ${rec.deload ? 'dl' : rec.src === 'ai' ? 'ai' : 'accent'}">${rec.src === 'ai' && !rec.deload ? ICON.spark : ''}${tr('Цель', 'Target')} ${fmtNum(rec.w)} ${tr('кг', 'kg')} × ${rec.r ?? '—'}</span>` : `<span class="chip">${tr('Первый раз', 'First time')}</span>`}
+          ${rec ? `<span class="chip ${rec.deload ? 'dl' : rec.src === 'ai' ? 'ai' : 'accent'}">${rec.src === 'ai' && !rec.deload ? ICON.spark : ''}${tr('Цель', 'Target')} ${wLabel(it.exId, rec.w)} × ${rec.r ?? '—'}</span>` : `<span class="chip">${tr('Первый раз', 'First time')}</span>`}
           ${pt ? `<span class="chip warn">${pt.regress ? tr('спад', 'decline') : tr('плато', 'plateau')}</span>` : ''}
           <button class="chip load${L ? ' on' : ''}" data-action="load-open" data-id="${it.exId}">${L?.kind === 'db' ? '🏋' : L ? '🏋️' : '⚖︎'} ${esc(loadLabel(L))}</button>
         </div>
@@ -443,7 +459,8 @@ function viewProgram() {
   if (!p) return `<header class="page-head"><div><div class="eyebrow">${tr('Ваш план', 'Your plan')}</div><h1>${tr('Программы', 'Programs')}</h1></div></header>
     <div class="empty"><div class="big">📋</div><h3>${tr('Программ пока нет', 'No programs yet')}</h3><p>${tr('Создайте программу и добавьте в неё упражнения: подходы, диапазон повторов и шаг веса задаёте сами. Программ может быть сколько угодно.', 'Create a program and add exercises: you set the sets, rep range and weight step yourself. You can have as many programs as you like.')}</p>
       <button class="btn primary" data-action="new-prog">${ICON.plus} ${tr('Новая программа', 'New program')}</button><div class="spacer"></div>
-      <button class="btn ghost" data-action="template">${tr('Взять шаблон «Верх / Низ»', 'Use the Upper / Lower template')}</button></div>`;
+      <button class="btn ghost" data-action="template">${tr('Взять шаблон «Верх / Низ»', 'Use the Upper / Lower template')}</button></div>
+    <button class="btn block ghost" data-action="library">📚 ${tr('Библиотека упражнений', 'Exercise library')}</button>`;
   const one = p.days.length === 1;
   return `<header class="page-head"><div><div class="eyebrow">${tr('Активная программа', 'Active program')}</div><h1>${esc(p.name)}</h1></div>
       <button class="icon-btn" data-action="edit-prog" aria-label="${tr('Настроить программу', 'Edit program')}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></header>
@@ -454,6 +471,8 @@ function viewProgram() {
         </div>
         <div class="muted small" style="line-height:1.6">${d.items.length ? d.items.map(it => `${esc(exName(it.exId))} <span style="color:var(--faint)">${planLabel(it)}</span>`).join('<br>') : tr('Нажмите, чтобы добавить упражнения', 'Tap to add exercises')}</div>
       </button>`).join('')}
+    <div class="spacer"></div>
+    <button class="btn block ghost" data-action="library">📚 ${tr('Библиотека упражнений', 'Exercise library')}</button>
     <div class="spacer"></div>
     <button class="btn block ghost" data-action="add-day">${ICON.plus} ${one ? tr('Разбить на дни (добавить день)', 'Split into days (add a day)') : tr('Добавить день', 'Add day')}</button>
     <p class="muted small" style="margin:16px 4px">${one ? tr('Если программа делится на дни (например, «Верх» и «Низ»), добавьте день — дни будут идти по кругу.', 'If your program is split into days (e.g. Upper and Lower), add a day — days rotate in a cycle.') : tr('Дни идут по кругу: после последнего снова первый.', 'Days rotate in a cycle: after the last one comes the first again.')} ${tr('Новые упражнения можно создать прямо при добавлении — просто введите название в поиске.', 'You can create new exercises right when adding them — just type the name in search.')}</p>`;
@@ -505,8 +524,7 @@ function viewProgress() {
         <div class="right" style="min-width:48px"><b style="color:${d > 0 ? 'var(--ok)' : d < 0 ? 'var(--warn)' : 'var(--muted)'}">${d == null ? '—' : (d > 0 ? '+' : '') + d + '%'}</b></div>
       </button>`;
     }).join('')}</div>` : `<div class="empty">${tr('Здесь появятся упражнения, которые вы выполняли.', 'Exercises you have done will appear here.')}</div>`}
-    <div class="spacer"></div>
-    <button class="btn block ghost" data-action="library">${tr('Библиотека упражнений', 'Exercise library')}</button>`;
+`;
 }
 
 function spark(pts) {
@@ -692,7 +710,7 @@ const modalViews = {
               <button class="icon-btn" data-action="day-del" data-i="${i}" aria-label="${tr('Удалить', 'Delete')}">${ICON.trash}</button>
             </div>
             <div class="plan-fields">
-              ${[['sets', tr('Подходы', 'Sets'), 'numeric'], ['repMin', tr('Повт. от', 'Reps min'), 'numeric'], ['repMax', tr('Повт. до', 'Reps max'), 'numeric'], ['step', tr('Шаг, кг', 'Step, kg'), 'decimal'], ['rest', tr('Отдых, с', 'Rest, s'), 'numeric']].map(([k, l, im]) =>
+              ${[['sets', tr('Подходы', 'Sets'), 'numeric'], ['repMin', tr('Повт. от', 'Reps min'), 'numeric'], ['repMax', tr('Повт. до', 'Reps max'), 'numeric'], ['step', loadOf(it.exId)?.kind === 'db' && loadOf(it.exId).mult === 2 ? tr('Шаг/гант.', 'Step/db') : tr('Шаг, кг', 'Step, kg'), 'decimal'], ['rest', tr('Отдых, с', 'Rest, s'), 'numeric']].map(([k, l, im]) =>
                 `<label>${l}<input class="cell plan-in" data-i="${i}" data-k="${k}" inputmode="${im}" value="${esc(it[k] ?? '')}"${k === 'rest' ? ` placeholder="${data.settings.rest}"` : ''}></label>`).join('')}
             </div></div>`).join('') : `<p class="muted" style="padding:10px 0">${tr('Добавьте упражнения этого дня', 'Add exercises for this day')}</p>`}</div>
         <div class="spacer"></div>
@@ -756,9 +774,9 @@ const modalViews = {
               ${ai?.verdict ? `<span class="verdict ${esc(ai.verdict)}">${verdictTxt[ai.verdict] || esc(ai.verdict)}</span>` : mt.is_e1rm_record ? `<span class="verdict progress">${tr('Рекорд', 'PR')}</span>` : ''}
             </div>
             <div class="chips" style="margin-top:8px">${it.plan ? `<span class="chip">${tr('план', 'plan')} ${planLabel(it.plan)}</span>` : ''}<span class="chip">${tr('1ПМ', '1RM')} ≈ ${fmtNum(Math.round(mt.best_e1rm))}</span>${mt.e1rm_change_pct != null ? `<span class="chip ${mt.e1rm_change_pct > 0 ? 'ok' : mt.e1rm_change_pct < 0 ? 'warn' : ''}">${mt.e1rm_change_pct > 0 ? '+' : ''}${mt.e1rm_change_pct}%</span>` : ''}</div>
-            <table class="sets-table">${it.sets.map((s, j) => `<tr><td>${j + 1}</td><td><b>${s.w > 0 ? fmtNum(s.w) + ' ' + tr('кг', 'kg') : tr('свой вес', 'bodyweight')}</b> × ${s.r}</td><td>${s.w > 0 ? fmtNum(Math.round(s.w * s.r)) + ' ' + tr('кг', 'kg') : ''}</td></tr>`).join('')}</table>
+            <table class="sets-table">${it.sets.map((s, j) => `<tr><td>${j + 1}</td><td><b>${s.w > 0 ? (it.load ? wLabel(it.exId, s.w, it.load) : fmtNum(s.w) + ' ' + tr('кг', 'kg')) : tr('свой вес', 'bodyweight')}</b> × ${s.r}</td><td>${s.w > 0 ? fmtNum(Math.round(s.w * s.r)) + ' ' + tr('кг', 'kg') : ''}</td></tr>`).join('')}</table>
             ${ai?.comment ? `<p class="small" style="margin:10px 0 0">${esc(ai.comment)}</p>` : ''}
-            ${ai?.next ? `<div class="chips" style="margin-top:8px"><span class="chip ai">${ICON.spark}${tr('В следующий раз:', 'Next time:')} ${fmtNum(ai.next.weight)} ${tr('кг', 'kg')} × ${esc(ai.next.reps)}${ai.next.sets ? ' · ' + esc(ai.next.sets) + ' ' + tr('подх.', 'sets') : ''}</span></div>` : ''}
+            ${ai?.next ? `<div class="chips" style="margin-top:8px"><span class="chip ai">${ICON.spark}${tr('В следующий раз:', 'Next time:')} ${wLabel(it.exId, snapW(it.exId, num(ai.next.weight)))} × ${esc(ai.next.reps)}${ai.next.sets ? ' · ' + esc(ai.next.sets) + ' ' + tr('подх.', 'sets') : ''}</span></div>` : ''}
           </div>`;
         }).join('')}
         <div class="btn-row"><button class="btn" data-action="we-open" data-id="${w.id}">✏️ ${tr('Изменить', 'Edit')}</button><button class="btn" data-action="repeat" data-id="${w.id}">${tr('Повторить', 'Repeat')}</button><button class="btn danger" data-action="del-w" data-id="${w.id}">${tr('Удалить', 'Delete')}</button></div>`,
@@ -965,7 +983,7 @@ const SYS_WORKOUT = `Ты — опытный тренер по силовому 
 Правила:
 - Опирайся только на переданные данные. Метрики (тоннаж, расчётный 1ПМ по Эпли, изменения в %) уже посчитаны — не пересчитывай их, интерпретируй.
 - Сравнивай с предыдущими сессиями этого же упражнения и с планом (подходы × диапазон повторов).
-- Прогрессия по умолчанию двойная: если все подходы выполнены на верхней границе диапазона — повышай вес ровно на шаг plan.step (кг общего веса; plan — актуальные настройки программы пользователя, они важнее твоих прошлых рекомендаций и истории), иначе держи вес и добавляй повторы. Учитывай падение повторов от первого к последнему подходу и самочувствие.
+- Прогрессия по умолчанию двойная: если все подходы выполнены на верхней границе диапазона — повышай вес ровно на шаг plan.step (кг общего веса; next.weight = прошлый рабочий вес + целое число шагов plan.step, другие значения недопустимы — таких гантелей/блинов может не быть; plan — актуальные настройки программы пользователя, они важнее твоих прошлых рекомендаций и истории), иначе держи вес и добавляй повторы. Учитывай падение повторов от первого к последнему подходу и самочувствие.
 - Если у упражнения нет истории — verdict "new", рекомендация осторожная.
 - Если deload_week=true — это разгрузочная неделя (веса снижены намеренно): не считай это спадом, а next давай для обычной тренировки после разгрузки.
 - Пиши коротко, конкретно, без воды и общих фраз. Никаких медицинских диагнозов; при упоминании боли советуй снизить нагрузку и обратиться к специалисту.
@@ -983,7 +1001,8 @@ async function analyzeWorkout(id) {
         date: new Date(w.start).toISOString().slice(0, 10), name: w.name, deload_week: !!w.deload,
         duration_min: Math.round((w.end - w.start) / 60000), feel_1_to_5: w.feel, note: w.note || null,
         total_volume_kg: Math.round(wVolume(w)),
-        exercises: w.items.map(it0 => { const it = { ...it0, plan: currentPlan(it0.exId, w.dayId) || it0.plan }; return {
+        exercises: w.items.map(it0 => { const cp = currentPlan(it0.exId, w.dayId) || it0.plan; const it = { ...it0, plan: cp && { ...cp, step: stepKg(it0.exId, cp) } }; const L = loadOf(it0.exId); return {
+          weight_entry: !L ? 'total weight' : L.kind === 'db' ? (L.mult === 2 ? `two dumbbells: all weights are the TOTAL of both; one dumbbell = half; step ${fmtNum(it.plan?.step / 2)} kg per dumbbell` : 'one dumbbell') : `barbell, bar ${L.bar} kg; all weights are TOTAL incl. bar`,
           name: exName(it.exId), plan: it.plan, sets: it.sets.map(s => ({ weight_kg: s.w, reps: s.r })),
           metrics: exMetrics(it, w),
           previous_sessions: sessionsFor(it.exId, w.start).slice(0, 4).map(p => ({ date: new Date(p.w.start).toISOString().slice(0, 10), sets: p.it.sets.map(s => `${s.w}x${s.r}`).join(', ') })),
@@ -998,7 +1017,7 @@ async function analyzeWorkout(id) {
       const ex = data.exercises.find(e => exName(e.id) === x.name || e.name === x.name);
       if (!ex || !x.next || !Number.isFinite(num(x.next.weight))) continue;
       if (sessionsFor(ex.id)[0]?.w.id !== cur.id) continue;
-      data.recs[ex.id] = { w: num(x.next.weight), r: Math.round(num(x.next.reps)) || null, note: x.comment || '', at: Date.now() };
+      data.recs[ex.id] = { w: snapW(ex.id, num(x.next.weight)), r: Math.round(num(x.next.reps)) || null, note: x.comment || '', at: Date.now() };
     }
     save();
   } catch (e) {
